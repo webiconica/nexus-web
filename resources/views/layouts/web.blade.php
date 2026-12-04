@@ -73,71 +73,137 @@
         <p x-text="toast.message"></p>
     </div>
 
+    @php
+        $headerVariant = $globalSettings['header_variant'] ?? 'default';
+        $logoSizeClass = $globalSettings['header_logo_size'] ?? 'h-10';
+        $whaNumber = $globalSettings['whatsapp_number'] ?? '';
+    @endphp
+
     <!-- HEADER DINÁMICO MARCA BLANCA -->
     <header class="fixed top-0 left-0 w-full z-50 bg-white/95 backdrop-blur-md border-b border-gray-100 transition-all duration-300">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-20">
-                
-                <!-- Logo del Sitio -->
-                <a href="/" class="flex items-center gap-3 group">
-                    @if(!empty($globalSettings['header_logo']))
-                        <img src="{{ asset('storage/' . $globalSettings['header_logo']) }}" alt="{{ $globalSettings['site_name'] ?? 'Logo' }}" class="h-10 w-auto object-contain">
-                    @else
-                        <span class="text-2xl font-black tracking-tight text-gray-900">
-                            {{ $globalSettings['site_name'] ?? 'Mi Empresa' }}
-                        </span>
-                    @endif
-                </a>
 
-                <!-- Navegación Principal ($headerMenu) Desktop -->
-                <nav class="hidden md:flex items-center gap-8 font-semibold text-sm text-gray-600">
-                    @if(isset($headerMenu))
-                        @foreach($headerMenu as $item)
-                            @if(empty($item['children']))
-                                <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" 
-                                   class="{{ !empty($item['is_button']) ? 'px-5 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-white font-bold transition-all shadow-sm' : 'hover:text-gray-900 transition-colors' }}">
-                                    {{ $item['title'] }}
-                                </a>
-                            @else
-                                <div x-data="{ openDropdown: false }" @mouseenter="openDropdown = true" @mouseleave="openDropdown = false" class="relative py-2">
-                                    <a href="{{ $item['url'] }}" class="hover:text-gray-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer">
+            @if($headerVariant === 'centered')
+                <!-- VARIANTE 3: CENTRADO (Logo protagonista arriba + Menú debajo) -->
+                <div class="flex items-center justify-between md:justify-center py-3 md:pt-4 md:pb-2 relative">
+                    <a href="/" class="flex items-center gap-3 group">
+                        @if(!empty($globalSettings['header_logo']))
+                            <img src="{{ asset('storage/' . $globalSettings['header_logo']) }}" alt="{{ $globalSettings['site_name'] ?? 'Logo' }}" class="{{ $logoSizeClass }} w-auto max-w-[260px] object-contain">
+                        @else
+                            <span class="text-2xl font-black tracking-tight text-gray-900">
+                                {{ $globalSettings['site_name'] ?? 'Mi Empresa' }}
+                            </span>
+                        @endif
+                    </a>
+
+                    <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden text-gray-700 hover:text-gray-900 p-2 rounded-lg focus:outline-none">
+                        <i class="fa-solid" :class="mobileMenuOpen ? 'fa-xmark text-2xl' : 'fa-bars text-2xl'"></i>
+                    </button>
+                </div>
+
+                <div class="hidden md:flex items-center justify-center gap-8 py-2.5 border-t border-gray-100">
+                    <nav class="flex items-center gap-8 font-semibold text-sm text-gray-600">
+                        @if(isset($headerMenu))
+                            @foreach($headerMenu as $item)
+                                @if(empty($item['children']))
+                                    <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}"
+                                       class="{{ !empty($item['is_button']) ? 'px-5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white font-bold transition-all shadow-sm' : 'hover:text-gray-900 transition-colors' }}">
                                         {{ $item['title'] }}
-                                        <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200" :class="openDropdown ? 'rotate-180 text-gray-900' : ''"></i>
                                     </a>
-                                    <div x-show="openDropdown" x-transition 
-                                         class="absolute left-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50" style="display: none;">
-                                        @foreach($item['children'] as $subItem)
-                                            <a href="{{ $subItem['url'] }}" target="{{ $subItem['target'] ?? '_self' }}" 
-                                               class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 font-medium transition">
-                                                {{ $subItem['title'] }}
-                                            </a>
-                                        @endforeach
+                                @else
+                                    <div x-data="{ openDropdown: false }" @mouseenter="openDropdown = true" @mouseleave="openDropdown = false" class="relative py-1">
+                                        <a href="{{ $item['url'] }}" class="hover:text-gray-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer">
+                                            {{ $item['title'] }}
+                                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200" :class="openDropdown ? 'rotate-180 text-gray-900' : ''"></i>
+                                        </a>
+                                        <div x-show="openDropdown" x-transition
+                                             class="absolute left-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50" style="display: none;">
+                                            @foreach($item['children'] as $subItem)
+                                                <a href="{{ $subItem['url'] }}" target="{{ $subItem['target'] ?? '_self' }}"
+                                                   class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 font-medium transition">
+                                                    {{ $subItem['title'] }}
+                                                </a>
+                                            @endforeach
+                                        </div>
                                     </div>
-                                </div>
-                            @endif
-                        @endforeach
-                    @endif
-                </nav>
+                                @endif
+                            @endforeach
+                        @endif
+                    </nav>
 
-                <!-- Botón de Contacto Rápido / WhatsApp Desktop -->
-                <div class="hidden md:flex items-center gap-4">
-                    @php $whaNumber = $globalSettings['whatsapp_number'] ?? ''; @endphp
                     @if(!empty($whaNumber))
-                        <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $whaNumber) }}?text=Hola!%20Me%20gustar%C3%ADa%20solicitar%20informaci%C3%B3n." target="_blank" class="px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold transition-all flex items-center gap-2 text-sm">
+                        <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $whaNumber) }}?text=Hola!%20Me%20gustar%C3%ADa%20solicitar%20informaci%C3%B3n." target="_blank" class="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold transition-all flex items-center gap-2 text-sm">
                             <i class="fa-brands fa-whatsapp text-lg text-emerald-600"></i>
                             <span>Contacto</span>
                         </a>
                     @endif
                 </div>
 
-                <!-- Botón Menú Mobile -->
-                <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden text-gray-700 hover:text-gray-900 p-2 rounded-lg focus:outline-none">
-                    <i class="fa-solid" :class="mobileMenuOpen ? 'fa-xmark text-2xl' : 'fa-bars text-2xl'"></i>
-                </button>
-            </div>
+            @else
+                <!-- VARIANTES 1 Y 2: ESTÁNDAR (h-20) O BARRA ALTA (h-28 para logos cuadrados/grandes) -->
+                <div class="flex items-center justify-between {{ $headerVariant === 'tall' ? 'h-28 py-2' : 'h-20' }}">
+
+                    <!-- Logo del Sitio -->
+                    <a href="/" class="flex items-center gap-3 group shrink-0">
+                        @if(!empty($globalSettings['header_logo']))
+                            <img src="{{ asset('storage/' . $globalSettings['header_logo']) }}" alt="{{ $globalSettings['site_name'] ?? 'Logo' }}" class="{{ $logoSizeClass }} w-auto max-w-[240px] object-contain">
+                        @else
+                            <span class="text-2xl font-black tracking-tight text-gray-900">
+                                {{ $globalSettings['site_name'] ?? 'Mi Empresa' }}
+                            </span>
+                        @endif
+                    </a>
+
+                    <!-- Navegación Principal ($headerMenu) Desktop -->
+                    <nav class="hidden md:flex items-center gap-8 font-semibold text-sm text-gray-600">
+                        @if(isset($headerMenu))
+                            @foreach($headerMenu as $item)
+                                @if(empty($item['children']))
+                                    <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}"
+                                       class="{{ !empty($item['is_button']) ? 'px-5 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-white font-bold transition-all shadow-sm' : 'hover:text-gray-900 transition-colors' }}">
+                                        {{ $item['title'] }}
+                                    </a>
+                                @else
+                                    <div x-data="{ openDropdown: false }" @mouseenter="openDropdown = true" @mouseleave="openDropdown = false" class="relative py-2">
+                                        <a href="{{ $item['url'] }}" class="hover:text-gray-900 transition-colors inline-flex items-center gap-1.5 cursor-pointer">
+                                            {{ $item['title'] }}
+                                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200" :class="openDropdown ? 'rotate-180 text-gray-900' : ''"></i>
+                                        </a>
+                                        <div x-show="openDropdown" x-transition
+                                             class="absolute left-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50" style="display: none;">
+                                            @foreach($item['children'] as $subItem)
+                                                <a href="{{ $subItem['url'] }}" target="{{ $subItem['target'] ?? '_self' }}"
+                                                   class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 font-medium transition">
+                                                    {{ $subItem['title'] }}
+                                                </a>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @endif
+                            @endforeach
+                        @endif
+                    </nav>
+
+                    <!-- Botón de Contacto Rápido / WhatsApp Desktop -->
+                    <div class="hidden md:flex items-center gap-4">
+                        @if(!empty($whaNumber))
+                            <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $whaNumber) }}?text=Hola!%20Me%20gustar%C3%ADa%20solicitar%20informaci%C3%B3n." target="_blank" class="px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold transition-all flex items-center gap-2 text-sm">
+                                <i class="fa-brands fa-whatsapp text-lg text-emerald-600"></i>
+                                <span>Contacto</span>
+                            </a>
+                        @endif
+                    </div>
+
+                    <!-- Botón Menú Mobile -->
+                    <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden text-gray-700 hover:text-gray-900 p-2 rounded-lg focus:outline-none">
+                        <i class="fa-solid" :class="mobileMenuOpen ? 'fa-xmark text-2xl' : 'fa-bars text-2xl'"></i>
+                    </button>
+                </div>
+            @endif
+
         </div>
 
-        <!-- Menú Móvil Desplegable -->
+        <!-- Menú Móvil Desplegable (Común a las 3 variantes) -->
         <div x-show="mobileMenuOpen" x-transition class="md:hidden bg-white border-b border-gray-200 px-6 pt-2 pb-6 space-y-3 shadow-lg" style="display: none;">
             @if(isset($headerMenu))
                 @foreach($headerMenu as $item)

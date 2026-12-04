@@ -334,6 +334,39 @@
                                 <input type="file" name="favicon" accept=".ico,.png" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brandDark file:text-white hover:file:bg-brandLight transition">
                             </div>
                         </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-gray-200">
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Estilo de Encabezado (Header)</label>
+                                <select name="header_variant" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
+                                    <option value="default" {{ ($settings['header_variant'] ?? 'default') === 'default' ? 'selected' : '' }}>
+                                        Estándar (Logo izquierda + Menú horizontal)
+                                    </option>
+                                    <option value="tall" {{ ($settings['header_variant'] ?? '') === 'tall' ? 'selected' : '' }}>
+                                        Barra Alta (Ideal para logos cuadrados o altos)
+                                    </option>
+                                    <option value="centered" {{ ($settings['header_variant'] ?? '') === 'centered' ? 'selected' : '' }}>
+                                        Centrado (Logo arriba + Navegación debajo)
+                                    </option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Tamaño del Logo en Header</label>
+                                <select name="header_logo_size" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
+                                    <option value="h-10" {{ ($settings['header_logo_size'] ?? 'h-10') === 'h-10' ? 'selected' : '' }}>
+                                        Estándar (40px — logos horizontales)
+                                    </option>
+                                    <option value="h-14" {{ ($settings['header_logo_size'] ?? '') === 'h-14' ? 'selected' : '' }}>
+                                        Mediano (56px — logos cuadrados)
+                                    </option>
+                                    <option value="h-20" {{ ($settings['header_logo_size'] ?? '') === 'h-20' ? 'selected' : '' }}>
+                                        Grande (80px — emblemas o logos detallados)
+                                    </option>
+                                </select>
+                            </div>
+                        </div>
+
                     </div>
 
                     <!-- PESTAÑA 4: SCRIPTS -->
