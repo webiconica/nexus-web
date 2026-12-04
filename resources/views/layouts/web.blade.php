@@ -239,7 +239,7 @@
     </header>
 
     {{-- ÁREA PRINCIPAL UNIFICADA (Soporta yield y slot) --}}
-    <main class="min-h-screen">
+    <main class="min-h-screen {{ $headerVariant === 'centered' ? 'pt-32 md:pt-36' : ($headerVariant === 'tall' ? 'pt-28' : 'pt-20') }}">
         @yield('content')
         @isset($slot)
             {{ $slot }}

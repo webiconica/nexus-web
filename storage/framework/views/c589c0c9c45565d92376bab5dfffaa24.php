@@ -250,7 +250,7 @@
     </header>
 
     
-    <main class="min-h-screen">
+    <main class="min-h-screen <?php echo e($headerVariant === 'centered' ? 'pt-32 md:pt-36' : ($headerVariant === 'tall' ? 'pt-28' : 'pt-20')); ?>">
         <?php echo $__env->yieldContent('content'); ?>
         <?php if(isset($slot)): ?>
             <?php echo e($slot); ?>
