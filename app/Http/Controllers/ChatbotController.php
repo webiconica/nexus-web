@@ -6,17 +6,32 @@ use App\Models\Lead;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Setting;
+use App\Models\Tenant;
 use App\Services\GeminiService;
+use App\Services\TenantContext;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Exception;
 
 class ChatbotController extends Controller
 {
     public function sendMessage(Request $request, GeminiService $gemini)
     {
+        // 1. Resolver el tenant activo desde la petición (útil en vista previa /s/{slug} o dominios)
+        if ($request->filled('tenant_id')) {
+            $tenant = Tenant::where('id', (int) $request->input('tenant_id'))
+                ->where('is_active', true)
+                ->first();
+
+            if ($tenant) {
+                TenantContext::set($tenant);
+            }
+        }
+
+        $tenantId = TenantContext::id();
+
         $settings = Setting::whereIn('key', [
             'ai_enabled',
             'chatbot_enabled',
@@ -31,14 +46,15 @@ class ChatbotController extends Controller
 
         if (($settings['ai_enabled'] ?? '0') !== '1' || ($settings['chatbot_enabled'] ?? '0') !== '1' || !$gemini->isEnabled()) {
             return response()->json([
-                'status' => 'error',
-                'message' => 'El asistente virtual no está disponible en este momento.'
+                'status'  => 'error',
+                'message' => 'El asistente virtual no está disponible en este momento.',
             ], 403);
         }
 
         $validated = $request->validate([
-            'message' => 'required|string|max:600',
-            'history' => 'nullable|array|max:10',
+            'tenant_id'      => 'nullable|integer',
+            'message'        => 'required|string|max:600',
+            'history'        => 'nullable|array|max:10',
             'history.*.role' => 'required_with:history|in:user,bot',
             'history.*.text' => 'required_with:history|string|max:800',
         ]);
@@ -48,8 +64,8 @@ class ChatbotController extends Controller
             $botName = !empty($settings['chatbot_name']) ? $settings['chatbot_name'] : 'Asistente Virtual';
             $customContext = $settings['chatbot_context'] ?? '';
 
-            // Obtener conocimiento dinámico del sitio verificando columnas existentes
-            $siteKnowledge = Cache::remember('chatbot_site_knowledge_v2', 600, function () use ($settings) {
+            // 2. Caché de conocimiento aislada por tenant_id
+            $siteKnowledge = Cache::remember("chatbot_site_knowledge_tenant_{$tenantId}_v2", 600, function () use ($settings) {
                 $lines = [];
 
                 if (Schema::hasTable('pages')) {
@@ -72,7 +88,9 @@ class ChatbotController extends Controller
 
                 if (Schema::hasTable('posts')) {
                     $postQuery = Post::query()->latest()->select('title', 'slug', 'excerpt')->limit(8);
-                    if (Schema::hasColumn('posts', 'status')) {
+                    if (Schema::hasColumn('posts', 'is_published')) {
+                        $postQuery->where('is_published', true);
+                    } elseif (Schema::hasColumn('posts', 'status')) {
                         $postQuery->where('status', 'published');
                     }
 
@@ -139,13 +157,13 @@ REGLAS DE RESPUESTA:
 EOT;
 
             $schema = [
-                'type' => 'OBJECT',
+                'type'       => 'OBJECT',
                 'properties' => [
-                    'reply' => ['type' => 'STRING'],
+                    'reply'         => ['type' => 'STRING'],
                     'lead_captured' => ['type' => 'BOOLEAN'],
-                    'lead_name' => ['type' => 'STRING'],
-                    'lead_phone' => ['type' => 'STRING'],
-                    'lead_email' => ['type' => 'STRING'],
+                    'lead_name'     => ['type' => 'STRING'],
+                    'lead_phone'    => ['type' => 'STRING'],
+                    'lead_email'    => ['type' => 'STRING'],
                     'lead_interest' => ['type' => 'STRING'],
                 ],
                 'required' => ['reply', 'lead_captured', 'lead_name', 'lead_phone', 'lead_email', 'lead_interest'],
@@ -153,7 +171,7 @@ EOT;
 
             $model = !empty($settings['chatbot_model'])
                 ? $settings['chatbot_model']
-                : (!empty($settings['ai_default_model']) ? $settings['ai_default_model'] : 'gemini-2.5-flash');
+                : (!empty($settings['ai_default_model']) ? $settings['ai_default_model'] : 'gemini-3.8-flash');
 
             $aiResponse = $gemini->generate(
                 $systemPrompt,
@@ -164,12 +182,12 @@ EOT;
             );
 
             if (!empty($aiResponse['lead_captured']) && (!empty($aiResponse['lead_phone']) || !empty($aiResponse['lead_email']))) {
-                $this->storeCapturedLead($aiResponse, $request->ip());
+                $this->storeCapturedLead($aiResponse, $request->ip(), $tenantId);
             }
 
             return response()->json([
-                'status' => 'success',
-                'reply' => $aiResponse['reply'] ?? '¿En qué más puedo ayudarte?',
+                'status'     => 'success',
+                'reply'      => $aiResponse['reply'] ?? '¿En qué más puedo ayudarte?',
                 'lead_saved' => (bool) ($aiResponse['lead_captured'] ?? false),
             ]);
 
@@ -182,16 +200,16 @@ EOT;
             }
 
             return response()->json([
-                'status' => 'error',
-                'message' => $friendlyMsg
+                'status'  => 'error',
+                'message' => $friendlyMsg,
             ], 500);
         }
     }
 
     /**
-     * Registra o actualiza el prospecto capturado en la tabla leads evitando duplicados en la misma sesión
+     * Registra o actualiza el prospecto capturado en el tenant activo evitando duplicados en la misma sesión
      */
-    protected function storeCapturedLead(array $data, ?string $ip): void
+    protected function storeCapturedLead(array $data, ?string $ip, int $tenantId): void
     {
         $phone = trim((string) ($data['lead_phone'] ?? ''));
         $email = trim((string) ($data['lead_email'] ?? ''));
@@ -221,13 +239,11 @@ EOT;
         if ($existingLead) {
             $current = is_array($existingLead->datos_formulario) ? $existingLead->datos_formulario : [];
 
-            // Conservar el nombre más completo (ej. "Julio Iglesias" sobre "Julio")
             $bestName = $current['nombre'] ?? 'Visitante Chat IA';
             if ($name !== '' && mb_strlen($name) >= mb_strlen($bestName)) {
                 $bestName = $name;
             }
 
-            // Combinar intereses si aportó nuevos detalles
             $bestInterest = $current['interes'] ?? '';
             if ($interest !== '' && !str_contains($bestInterest, $interest)) {
                 $bestInterest = $bestInterest !== '' ? "{$bestInterest} | {$interest}" : $interest;
@@ -247,8 +263,8 @@ EOT;
         }
 
         Lead::create([
-            'tenant_id' => 1,
-            'origen' => 'Chatbot IA',
+            'tenant_id'        => $tenantId,
+            'origen'           => 'Chatbot IA',
             'datos_formulario' => array_filter([
                 'nombre'   => $name !== '' ? $name : 'Visitante Chat IA',
                 'telefono' => $phone ?: null,

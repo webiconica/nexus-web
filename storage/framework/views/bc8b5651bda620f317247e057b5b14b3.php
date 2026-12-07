@@ -1,4 +1,8 @@
 <?php
+    $activeTenant = class_exists(\App\Services\TenantContext::class)
+        ? \App\Services\TenantContext::current()
+        : null;
+    $resolvedTenantId = (int) ($activeTenant?->id ?? ($globalSettings['tenant_id'] ?? 1));
     $aiActive = ($globalSettings['ai_enabled'] ?? '0') === '1' && !empty($globalSettings['gemini_api_key']);
     $chatActive = ($globalSettings['chatbot_enabled'] ?? '0') === '1';
 ?>
@@ -88,15 +92,17 @@
 
 <script>
 function webiconicaChatbot() {
+    const historyKey = 'webiconica_chat_history_<?php echo e($resolvedTenantId); ?>';
+
     return {
         open: false,
         loading: false,
         input: '',
-        welcomeMessage: <?php echo \Illuminate\Support\Js::from($globalSettings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué te puedo ayudar hoy?')->toHtml() ?>,
+        welcomeMessage: <?php echo \Illuminate\Support\Js::from($globalSettings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué puedo ayudarte hoy?')->toHtml() ?>,
         messages: [],
 
         init() {
-            const saved = sessionStorage.getItem('webiconica_chat_history');
+            const saved = sessionStorage.getItem(historyKey);
             if (saved) {
                 try {
                     this.messages = JSON.parse(saved);
@@ -109,12 +115,12 @@ function webiconicaChatbot() {
         },
 
         saveHistory() {
-            sessionStorage.setItem('webiconica_chat_history', JSON.stringify(this.messages.slice(-12)));
+            sessionStorage.setItem(historyKey, JSON.stringify(this.messages.slice(-12)));
         },
 
         clearChat() {
             this.messages = [{ role: 'bot', text: this.welcomeMessage }];
-            sessionStorage.removeItem('webiconica_chat_history');
+            sessionStorage.removeItem(historyKey);
         },
 
         scrollToBottom() {
@@ -142,6 +148,7 @@ function webiconicaChatbot() {
                         'X-CSRF-TOKEN': '<?php echo e(csrf_token()); ?>'
                     },
                     body: JSON.stringify({
+                        tenant_id: <?php echo json_encode($resolvedTenantId, 15, 512) ?>,
                         message: text,
                         history: this.messages.slice(-8, -1)
                     })

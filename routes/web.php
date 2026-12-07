@@ -30,10 +30,12 @@ use App\Http\Controllers\Admin\TenantController;
 
 use App\Http\Controllers\Api\GoogleAdsFeedController;
 
+use App\Http\Controllers\RobotsController;
+
 // RUTA PÚBLICA PRINCIPAL
 Route::get('/', function () {
-    $page = Schema::hasTable('pages') 
-        ? Page::where('slug', 'inicio')->first() 
+    $page = Schema::hasTable('pages')
+        ? Page::where('slug', 'inicio')->first()
         : null;
 
     return view('welcome', compact('page'));
@@ -66,7 +68,6 @@ Route::post('/chatbot/message', [ChatbotController::class, 'sendMessage'])
 // Script embebible para sitios externos
 Route::get('/widget.js', [WidgetController::class, 'script'])->name('widget.script');
 
-
 // Endpoints API públicos para Webhooks externos y Chatbot Widget
 Route::prefix('api/v1')
     ->withoutMiddleware([VerifyCsrfToken::class])
@@ -79,30 +80,26 @@ Route::prefix('api/v1')
             ->middleware('throttle:20,1')
             ->name('api.widget.chat');
 
-
-            // En el grupo público /api/v1:
-Route::get('/feeds/google-ads', [GoogleAdsFeedController::class, 'offlineConversions'])
-->name('api.feeds.google-ads');
+        Route::get('/feeds/google-ads', [GoogleAdsFeedController::class, 'offlineConversions'])
+            ->name('api.feeds.google-ads');
     });
 
-// DASHBOARD
+// DASHBOARD (Solo Super Admin y Admin de Tenant)
 Route::get('/dashboard', function () {
     $leads = Lead::latest()->take(50)->get();
     return view('dashboard', compact('leads'));
-})->middleware(['auth', 'verified'])->name('dashboard');
+})->middleware(['auth', 'verified', 'role:Super Admin|Admin'])->name('dashboard');
 
-// PERFIL DE USUARIO
+// PERFIL DE USUARIO (Cualquier usuario autenticado)
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
+// RUTAS DEL PANEL DE ADMINISTRACIÓN (Super Admin y Admin de Tenant)
+Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('admin.')->group(function () {
 
-
-// RUTAS DEL PANEL DE ADMINISTRACIÓN
-Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
-    
     // Páginas
     Route::get('/paginas', [PageController::class, 'index'])->name('pages.index');
     Route::get('/paginas/crear', [PageController::class, 'create'])->name('pages.create');
@@ -131,16 +128,13 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::delete('/media', [MediaController::class, 'destroy'])->name('media.destroy');
     Route::get('/api-media', [MediaController::class, 'apiIndex'])->name('media.api');
 
+    // IA y Temas
     Route::post('/settings/test-ai', [SettingController::class, 'testAiConnection'])->name('settings.test-ai');
     Route::post('/settings/reset-ai-usage', [SettingController::class, 'resetAiUsage'])->name('settings.reset-ai-usage');
-
     Route::post('/ai/generate-content', [AiContentController::class, 'generate'])->name('ai.generate');
-
     Route::post('/ai/generate-module', [AiContentController::class, 'generateModule'])->name('ai.generate-module');
-
     Route::post('/ai/refine-module', [AiContentController::class, 'refineModule'])->name('ai.refine-module');
-
-    Route::post('/settings/generate-theme', [App\Http\Controllers\Admin\SettingController::class, 'generateTheme'])->name('settings.generate-theme');
+    Route::post('/settings/generate-theme', [SettingController::class, 'generateTheme'])->name('settings.generate-theme');
 
     // Módulo Protagonista: CRM Omnicanal & Embudo
     Route::get('/crm', [CrmController::class, 'index'])->name('crm.index');
@@ -148,36 +142,64 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::get('/crm/{lead}', [CrmController::class, 'show'])->name('crm.show');
     Route::patch('/crm/{lead}/etapa', [CrmController::class, 'updateStage'])->name('crm.update-stage');
     Route::post('/crm/{lead}/notas', [CrmController::class, 'storeNote'])->name('crm.store-note');
+    Route::post('/crm/{lead}/whatsapp', [CrmController::class, 'replyWhatsapp'])->name('crm.reply-whatsapp');
 
-    // Centro de Integraciones: Widget JS, Webhook Entrada/Salida y Meta CAPI
+    // Centro de Integraciones: Widget JS, Webhook Entrada/Salida, Meta CAPI y Google Ads
     Route::get('/integraciones', [IntegrationSettingsController::class, 'index'])->name('integrations.index');
     Route::put('/integraciones', [IntegrationSettingsController::class, 'update'])->name('integrations.update');
     Route::post('/integraciones/regenerar-key', [IntegrationSettingsController::class, 'regenerateKey'])->name('integrations.regenerate-key');
-
-    
-
-    Route::post('/crm/{lead}/whatsapp', [CrmController::class, 'replyWhatsapp'])->name('crm.reply-whatsapp');
-
-    // Gestión de Clientes Multi-Tenant (Solo visible para Tenant #1)
-    Route::get('/clientes', [TenantController::class, 'index'])->name('tenants.index');
-    Route::post('/clientes', [TenantController::class, 'store'])->name('tenants.store');
-    Route::patch('/clientes/{tenant}/toggle', [TenantController::class, 'toggleStatus'])->name('tenants.toggle');
-
-    // Dentro de tu grupo admin autenticado:
     Route::post('/integraciones/regenerar-google-feed', [IntegrationSettingsController::class, 'regenerateGoogleFeedToken'])
-    ->name('integrations.regenerate-google-feed');
+        ->name('integrations.regenerate-google-feed');
+
+    // Gestión de Clientes Multi-Tenant (EXCLUSIVO para Super Admin)
+    Route::middleware(['role:Super Admin'])->group(function () {
+        Route::get('/clientes', [TenantController::class, 'index'])->name('tenants.index');
+        Route::post('/clientes', [TenantController::class, 'store'])->name('tenants.store');
+        Route::patch('/clientes/{tenant}/toggle', [TenantController::class, 'toggleStatus'])->name('tenants.toggle');
+    });
 
     // Manual de Uso del CMS
     Route::get('/manual', function () {
         return view('admin.manual.index');
     })->name('manual.index');
-    
 });
 
 // ELIMINACIÓN DE LEADS
 Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])
-    ->middleware(['auth', 'verified'])
+    ->middleware(['auth', 'verified', 'role:Super Admin|Admin'])
     ->name('leads.destroy');
+
+
+// VISTA PREVIA PÚBLICA POR TENANT (Ideal para local 127.0.0.1 y clientes sin dominio propio aún)
+Route::prefix('s/{tenantSlug}')->name('tenant.preview.')->group(function () {
+    Route::get('/', function (string $tenantSlug) {
+        $page = Schema::hasTable('pages')
+            ? Page::where('slug', 'inicio')->first()
+            : null;
+
+        return view('welcome', compact('page'));
+    })->name('home');
+
+    Route::get('/sitemap.xml', function (string $tenantSlug) {
+        return app(SitemapController::class)->index();
+    })->name('sitemap');
+
+    Route::get('/blog', function (string $tenantSlug) {
+        return app(BlogController::class)->index();
+    })->name('blog.index');
+
+    Route::get('/blog/{slug}', function (string $tenantSlug, string $slug) {
+        return app(BlogController::class)->show($slug);
+    })->name('blog.show');
+
+    // ROBOTS.TXT Y SITEMAP DINÁMICOS POR TENANT
+    Route::get('/robots.txt', [RobotsController::class, 'index'])->name('robots');
+    Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
+
+    Route::get('/{slug}', function (string $tenantSlug, string $slug) {
+        return app(PageController::class)->show($slug);
+    })->name('pages.show');
+});
 
 require __DIR__.'/auth.php';
 

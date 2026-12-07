@@ -39,7 +39,8 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('globalSettings', $globalSettings);
             }
 
-            $headerMenu = Cache::remember("header_menu_tree_tenant_{$tenantId}", 60 * 60 * 24, function () {
+            $previewSuffix = request()->route('tenantSlug') ? '_preview' : '';
+            $headerMenu = Cache::remember("header_menu_tree_tenant_{$tenantId}{$previewSuffix}", 60 * 60 * 24, function () {
                 if (Schema::hasTable('menu_items')) {
                     return MenuItem::getTree('header');
                 }

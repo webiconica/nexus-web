@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Page;
-use Illuminate\Http\Request;
-use Illuminate\Support\Str;
-
 use App\Models\Setting;
-use App\Models\Media; // O el modelo/carpeta donde guardas las imágenes subidas
+use App\Models\Media;
+use App\Services\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class PageController extends Controller
 {
@@ -36,8 +38,8 @@ class PageController extends Controller
             'turnstile_widget_code',
             'whatsapp_number',
         ])->pluck('value', 'key');
-    
-        // Formatear teléfonos y redes reales del directorio[cite: 11]
+
+        // Formatear teléfonos y redes reales del directorio
         $contactLines = [];
         if (!empty($settings['contact_directory_json'])) {
             $dir = json_decode($settings['contact_directory_json'], true);
@@ -55,13 +57,13 @@ class PageController extends Controller
                 }
             }
         }
-    
-        // Obtener Turnstile real o fallback de .env[cite: 11]
+
+        // Obtener Turnstile real o fallback de .env
         $turnstileCode = trim($settings['turnstile_widget_code'] ?? '');
         if (empty($turnstileCode) && env('TURNSTILE_SITE_KEY')) {
             $turnstileCode = '<div class="cf-turnstile my-3" data-sitekey="' . env('TURNSTILE_SITE_KEY') . '"></div>';
         }
-    
+
         $promptDefaults = [
             'site_name'        => $settings['site_name'] ?? config('app.name'),
             'site_description' => $settings['site_description'] ?? '',
@@ -69,39 +71,57 @@ class PageController extends Controller
             'contact_info'     => implode("\n", $contactLines),
             'turnstile_code'   => $turnstileCode,
         ];
-    
-        // Últimas imágenes subidas en /admin/media para seleccionarlas con un clic
-        $mediaLibrary = class_exists(Media::class)
-            ? Media::latest()->take(30)->get()->map(fn($m) => [
+
+        // Últimas imágenes subidas del tenant activo para seleccionarlas con un clic
+        if (class_exists(Media::class)) {
+            $mediaLibrary = Media::latest()->take(30)->get()->map(fn($m) => [
                 'url'  => asset('storage/' . ltrim($m->path ?? $m->file_path, '/')),
                 'name' => $m->filename ?? basename($m->path ?? ''),
-            ])
-            : [];
-    
+            ]);
+        } else {
+            $tenantFolder = 'tenants/' . TenantContext::id() . '/media';
+            $files = array_reverse(Storage::disk('public')->files($tenantFolder));
+            $mediaLibrary = collect($files)
+                ->filter(fn($f) => in_array(strtolower(pathinfo($f, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp']))
+                ->take(30)
+                ->values()
+                ->map(fn($f) => [
+                    'url'  => asset('storage/' . $f),
+                    'name' => basename($f),
+                ]);
+        }
+
         return view('pages.create', compact('promptDefaults', 'mediaLibrary'));
     }
 
     // 4. Guardar la nueva página en la BD
     public function store(Request $request)
     {
-        // 1. Validamos todos los campos como texto (incluyendo las rutas de imágenes y scripts)
+        // Normalizamos el slug ANTES de validar para que la regla unique evalúe el slug final real
+        $request->merge([
+            'slug' => Str::slug($request->input('slug') ?: $request->input('title')),
+        ]);
+
         $validatedData = $request->validate([
             'title' => 'required|string|max:255',
-            'slug' => 'nullable|string|max:255|unique:pages,slug',
+            'slug' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('pages', 'slug')->where('tenant_id', TenantContext::id()),
+            ],
             'content' => 'nullable|string',
             'meta_title' => 'nullable|string|max:255',
             'meta_description' => 'nullable|string',
             'meta_keywords' => 'nullable|string',
-            'favicon_path' => 'nullable|string', // Ahora es un simple texto (URL)
-            'og_image_path' => 'nullable|string', // Ahora es un simple texto (URL)
+            'favicon_path' => 'nullable|string',
+            'og_image_path' => 'nullable|string',
             'head_scripts' => 'nullable|string',
             'footer_scripts' => 'nullable|string',
+        ], [
+            'slug.unique' => 'Ya existe una página con esa URL (slug) en este sitio.',
         ]);
 
-        // 2. Generar slug automático si el usuario lo dejó vacío
-        $validatedData['slug'] = $request->slug ? Str::slug($request->slug) : Str::slug($request->title);
-
-        // 3. Como ya no hay archivos físicos que procesar, simplemente creamos el registro
         Page::create($validatedData);
 
         return redirect()->route('admin.pages.index')->with('status', 'pagina-creada');
@@ -116,23 +136,33 @@ class PageController extends Controller
     // 6. Actualizar la página existente
     public function update(Request $request, Page $page)
     {
+        // Normalizamos el slug ANTES de validar
+        $request->merge([
+            'slug' => Str::slug($request->input('slug') ?: $request->input('title')),
+        ]);
+
         $validatedData = $request->validate([
             'title' => 'required|string|max:255',
-            'slug' => 'required|string|max:255|unique:pages,slug,' . $page->id,
+            'slug' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('pages', 'slug')
+                    ->where('tenant_id', TenantContext::id())
+                    ->ignore($page->id),
+            ],
             'content' => 'nullable|string',
             'meta_title' => 'nullable|string|max:255',
             'meta_description' => 'nullable|string',
             'meta_keywords' => 'nullable|string',
-            'favicon_path' => 'nullable|string', // Ahora es un simple texto (URL)
-            'og_image_path' => 'nullable|string', // Ahora es un simple texto (URL)
+            'favicon_path' => 'nullable|string',
+            'og_image_path' => 'nullable|string',
             'head_scripts' => 'nullable|string',
             'footer_scripts' => 'nullable|string',
+        ], [
+            'slug.unique' => 'Ya existe otra página con esa URL (slug) en este sitio.',
         ]);
 
-        // Formateamos el slug para que siempre sea amigable
-        $validatedData['slug'] = Str::slug($request->slug);
-
-        // Actualizamos la base de datos (sin borrar nada del Storage)
         $page->update($validatedData);
 
         return redirect()->route('admin.pages.index')->with('status', 'pagina-actualizada');
@@ -141,9 +171,6 @@ class PageController extends Controller
     // 7. Eliminar página
     public function destroy(Page $page)
     {
-        // Ya NO borramos las imágenes del Storage porque pertenecen a la Biblioteca de Medios
-        // y podrían estar siendo utilizadas por otras páginas o entradas de blog.
-        
         $page->delete();
 
         return redirect()->route('admin.pages.index')->with('status', 'pagina-eliminada');

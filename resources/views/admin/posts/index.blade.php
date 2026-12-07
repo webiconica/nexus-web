@@ -10,9 +10,13 @@
         </div>
     </x-slot>
 
+    @php
+        $currentTenant = \App\Services\TenantContext::current();
+    @endphp
+
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            
+
             @if(session('success'))
                 <div class="mb-4 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-xl relative">
                     {{ session('success') }}
@@ -31,6 +35,15 @@
                     </thead>
                     <tbody>
                         @forelse($posts as $post)
+                            @php
+                                if ($currentTenant && !empty($currentTenant->custom_domain)) {
+                                    $postUrl = 'https://' . $currentTenant->custom_domain . '/blog/' . $post->slug;
+                                } elseif ($currentTenant && $currentTenant->id !== 1) {
+                                    $postUrl = route('tenant.preview.blog.show', [$currentTenant->slug, $post->slug]);
+                                } else {
+                                    $postUrl = route('blog.show', $post->slug);
+                                }
+                            @endphp
                             <tr class="border-b border-gray-50 hover:bg-gray-50 transition">
                                 <td class="py-4 px-6 font-medium text-gray-900">{{ $post->title }}</td>
                                 <td class="py-4 px-6">
@@ -44,15 +57,14 @@
                                     {{ $post->published_at ? $post->published_at->format('d M Y') : '-' }}
                                 </td>
                                 <td class="py-4 px-6 text-right space-x-3">
-                                    
                                     @if($post->is_published)
-                                        <a href="{{ route('blog.show', $post->slug) }}" target="_blank" class="text-blue-500 hover:text-blue-700 font-semibold text-sm" title="Ver artículo público">
+                                        <a href="{{ $postUrl }}" target="_blank" class="text-blue-500 hover:text-blue-700 font-semibold text-sm" title="Ver artículo público">
                                             <i class="fa-solid fa-arrow-up-right-from-square"></i> Ver
                                         </a>
                                     @endif
 
                                     <a href="{{ route('admin.posts.edit', $post) }}" class="text-brandLight hover:text-brandDark font-semibold text-sm">Editar</a>
-                                    
+
                                     <form action="{{ route('admin.posts.destroy', $post) }}" method="POST" class="inline-block" onsubmit="return confirm('¿Seguro que deseas eliminar este artículo?');">
                                         @csrf
                                         @method('DELETE')

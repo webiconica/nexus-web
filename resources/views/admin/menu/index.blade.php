@@ -18,6 +18,16 @@
                 </div>
             @endif
 
+            @if($errors->any())
+                <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                    <ul class="list-disc list-inside space-y-1">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             <!-- Notificación flotante de reordenado -->
             <div x-show="toast.show" x-transition 
                  class="fixed bottom-6 right-6 z-50 bg-brandDark text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-brandLight/20 text-sm font-semibold" 

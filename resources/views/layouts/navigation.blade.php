@@ -50,9 +50,15 @@
                             {{ __('Mi Perfil') }}
                         </x-dropdown-link>
 
-                        <x-dropdown-link href="/" target="_blank">
-                            {{ __('Ver Sitio Web') }} <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i>
-                        </x-dropdown-link>
+                        @php
+    $navTenant = \App\Services\TenantContext::current();
+    $navSiteUrl = ($navTenant && !empty($navTenant->custom_domain))
+        ? 'https://' . $navTenant->custom_domain
+        : (($navTenant && $navTenant->id !== 1) ? route('tenant.preview.home', $navTenant->slug) : url('/'));
+@endphp
+<x-dropdown-link :href="$navSiteUrl" target="_blank">
+    {{ __('Ver Sitio Web') }} <i class="fa-solid fa-arrow-up-right-from-square text-xs ml-1"></i>
+</x-dropdown-link>
 
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf

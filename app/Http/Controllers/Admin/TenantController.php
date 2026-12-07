@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\TenantProvisioner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Spatie\Permission\Models\Role;
 
 class TenantController extends Controller
 {
@@ -31,25 +34,39 @@ class TenantController extends Controller
             'admin_password'     => 'required|string|min:8',
         ]);
 
-        $tenant = Tenant::create([
-            'name'               => $validated['name'],
-            'slug'               => Str::slug($validated['name']) . '-' . Str::lower(Str::random(4)),
-            'custom_domain'      => !empty($validated['custom_domain']) ? $validated['custom_domain'] : null,
-            'allowed_origins'    => ['*'],
-            'plan'               => $validated['plan'],
-            'monthly_chat_limit' => $validated['monthly_chat_limit'],
-            'crm_only_mode'      => $request->has('crm_only_mode'),
-            'is_active'          => true,
-        ]);
+        $tenant = DB::transaction(function () use ($validated, $request) {
+            $cleanDomain = !empty($validated['custom_domain'])
+                ? preg_replace('#^https?://#', '', rtrim(strtolower(trim($validated['custom_domain'])), '/'))
+                : null;
 
-        User::create([
-            'tenant_id' => $tenant->id,
-            'name'      => $validated['admin_name'],
-            'email'     => $validated['admin_email'],
-            'password'  => Hash::make($validated['admin_password']),
-        ]);
+            $tenant = Tenant::create([
+                'name'               => trim($validated['name']),
+                'slug'               => Str::slug($validated['name']) . '-' . Str::lower(Str::random(4)),
+                'custom_domain'      => $cleanDomain,
+                'allowed_origins'    => ['*'],
+                'plan'               => $validated['plan'],
+                'monthly_chat_limit' => $validated['monthly_chat_limit'],
+                'crm_only_mode'      => $request->has('crm_only_mode'),
+                'is_active'          => true,
+            ]);
 
-        return back()->with('success', "Cliente «{$tenant->name}» creado con API Key: {$tenant->api_key}");
+            $adminUser = User::create([
+                'tenant_id' => $tenant->id,
+                'name'      => trim($validated['admin_name']),
+                'email'     => strtolower(trim($validated['admin_email'])),
+                'password'  => Hash::make($validated['admin_password']),
+            ]);
+
+            $adminRole = Role::firstOrCreate(['name' => 'Admin']);
+            $adminUser->assignRole($adminRole);
+
+            // Aprovisionar página inicio, menú y configuraciones iniciales del cliente
+            TenantProvisioner::provision($tenant, $adminUser->email);
+
+            return $tenant;
+        });
+
+        return back()->with('success', "Cliente «{$tenant->name}» creado y aprovisionado con API Key: {$tenant->api_key}");
     }
 
     public function toggleStatus(Tenant $tenant): RedirectResponse

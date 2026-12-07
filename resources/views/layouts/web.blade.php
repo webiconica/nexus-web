@@ -76,7 +76,10 @@
     @php
         $headerVariant = $globalSettings['header_variant'] ?? 'default';
         $logoSizeClass = $globalSettings['header_logo_size'] ?? 'h-10';
-        $whaNumber = $globalSettings['whatsapp_number'] ?? '';
+        $whaNumber     = $globalSettings['whatsapp_number'] ?? '';
+        $previewSlug   = request()->route('tenantSlug')
+            ?? (request()->is('s/*') ? request()->segment(2) : null);
+        $homeUrl       = $previewSlug ? route('tenant.preview.home', $previewSlug) : url('/');
     @endphp
 
     <!-- HEADER DINÁMICO MARCA BLANCA -->
@@ -84,9 +87,9 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
             @if($headerVariant === 'centered')
-                <!-- VARIANTE 3: CENTRADO (Logo protagonista arriba + Menú debajo) -->
+                <!-- VARIANTE 3: CENTRADO -->
                 <div class="flex items-center justify-between md:justify-center py-3 md:pt-4 md:pb-2 relative">
-                    <a href="/" class="flex items-center gap-3 group">
+                    <a href="{{ $homeUrl }}" class="flex items-center gap-3 group">
                         @if(!empty($globalSettings['header_logo']))
                             <img src="{{ asset('storage/' . $globalSettings['header_logo']) }}" alt="{{ $globalSettings['site_name'] ?? 'Logo' }}" class="{{ $logoSizeClass }} w-auto max-w-[260px] object-contain">
                         @else
@@ -140,11 +143,10 @@
                 </div>
 
             @else
-                <!-- VARIANTES 1 Y 2: ESTÁNDAR (h-20) O BARRA ALTA (h-28 para logos cuadrados/grandes) -->
+                <!-- VARIANTES 1 Y 2: ESTÁNDAR O BARRA ALTA -->
                 <div class="flex items-center justify-between {{ $headerVariant === 'tall' ? 'h-28 py-2' : 'h-20' }}">
 
-                    <!-- Logo del Sitio -->
-                    <a href="/" class="flex items-center gap-3 group shrink-0">
+                    <a href="{{ $homeUrl }}" class="flex items-center gap-3 group shrink-0">
                         @if(!empty($globalSettings['header_logo']))
                             <img src="{{ asset('storage/' . $globalSettings['header_logo']) }}" alt="{{ $globalSettings['site_name'] ?? 'Logo' }}" class="{{ $logoSizeClass }} w-auto max-w-[240px] object-contain">
                         @else
@@ -154,7 +156,6 @@
                         @endif
                     </a>
 
-                    <!-- Navegación Principal ($headerMenu) Desktop -->
                     <nav class="hidden md:flex items-center gap-8 font-semibold text-sm text-gray-600">
                         @if(isset($headerMenu))
                             @foreach($headerMenu as $item)
@@ -184,7 +185,6 @@
                         @endif
                     </nav>
 
-                    <!-- Botón de Contacto Rápido / WhatsApp Desktop -->
                     <div class="hidden md:flex items-center gap-4">
                         @if(!empty($whaNumber))
                             <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $whaNumber) }}?text=Hola!%20Me%20gustar%C3%ADa%20solicitar%20informaci%C3%B3n." target="_blank" class="px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold transition-all flex items-center gap-2 text-sm">
@@ -194,7 +194,6 @@
                         @endif
                     </div>
 
-                    <!-- Botón Menú Mobile -->
                     <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden text-gray-700 hover:text-gray-900 p-2 rounded-lg focus:outline-none">
                         <i class="fa-solid" :class="mobileMenuOpen ? 'fa-xmark text-2xl' : 'fa-bars text-2xl'"></i>
                     </button>
@@ -203,7 +202,7 @@
 
         </div>
 
-        <!-- Menú Móvil Desplegable (Común a las 3 variantes) -->
+        <!-- Menú Móvil Desplegable -->
         <div x-show="mobileMenuOpen" x-transition class="md:hidden bg-white border-b border-gray-200 px-6 pt-2 pb-6 space-y-3 shadow-lg" style="display: none;">
             @if(isset($headerMenu))
                 @foreach($headerMenu as $item)
@@ -238,7 +237,7 @@
         </div>
     </header>
 
-    {{-- ÁREA PRINCIPAL UNIFICADA (Soporta yield y slot) --}}
+    {{-- ÁREA PRINCIPAL UNIFICADA --}}
     <main class="min-h-screen {{ $headerVariant === 'centered' ? 'pt-32 md:pt-36' : ($headerVariant === 'tall' ? 'pt-28' : 'pt-20') }}">
         @yield('content')
         @isset($slot)
@@ -246,70 +245,224 @@
         @endisset
     </main>
 
+    @php
+        $footerVariant = $globalSettings['footer_variant'] ?? 'default';
+        $footerLogo = $globalSettings['footer_logo'] ?? ($globalSettings['header_logo'] ?? null);
+        $siteName = $globalSettings['site_name'] ?? 'Mi Empresa';
+        $siteDesc = $globalSettings['site_description'] ?? 'Servicios profesionales, soluciones integrales y atención personalizada para potenciar tu presencia digital.';
+
+        $footerSocials = [];
+        if (!empty($globalSettings['contact_directory_json'])) {
+            $decodedContact = json_decode($globalSettings['contact_directory_json'], true);
+            if (!empty($decodedContact['socials']) && is_array($decodedContact['socials'])) {
+                foreach ($decodedContact['socials'] as $soc) {
+                    if (!empty($soc['url'])) {
+                        $net = strtolower($soc['network'] ?? '');
+                        $icon = match (true) {
+                            str_contains($net, 'facebook') => 'fa-brands fa-facebook-f',
+                            str_contains($net, 'instagram') => 'fa-brands fa-instagram',
+                            str_contains($net, 'tiktok') => 'fa-brands fa-tiktok',
+                            str_contains($net, 'youtube') => 'fa-brands fa-youtube',
+                            str_contains($net, 'linkedin') => 'fa-brands fa-linkedin-in',
+                            str_contains($net, 'twitter') || str_contains($net, 'x ') || $net === 'x' => 'fa-brands fa-x-twitter',
+                            str_contains($net, 'spotify') => 'fa-brands fa-spotify',
+                            str_contains($net, 'maps') || str_contains($net, 'ubicación') => 'fa-solid fa-location-dot',
+                            default => 'fa-solid fa-link',
+                        };
+                        $footerSocials[] = [
+                            'title' => $soc['network'] ?? 'Red social',
+                            'url' => $soc['url'],
+                            'icon' => $icon,
+                        ];
+                    }
+                }
+            }
+        }
+
+        if (empty($footerSocials)) {
+            if (!empty($globalSettings['instagram_url'])) {
+                $footerSocials[] = ['title' => 'Instagram', 'url' => $globalSettings['instagram_url'], 'icon' => 'fa-brands fa-instagram'];
+            }
+            if (!empty($globalSettings['facebook_url'])) {
+                $footerSocials[] = ['title' => 'Facebook', 'url' => $globalSettings['facebook_url'], 'icon' => 'fa-brands fa-facebook-f'];
+            }
+            if (!empty($globalSettings['tiktok_url'])) {
+                $footerSocials[] = ['title' => 'TikTok', 'url' => $globalSettings['tiktok_url'], 'icon' => 'fa-brands fa-tiktok'];
+            }
+        }
+
+        $footerBgChoice = $globalSettings['footer_bg'] ?? 'dark';
+
+        $footerTheme = match ($footerBgChoice) {
+            'brand_dark' => [
+                'wrapper' => 'bg-brandDark text-white border-white/10',
+                'muted'   => 'text-white/75',
+                'link'    => 'text-white/85 hover:text-white',
+                'heading' => 'text-white',
+                'chip'    => 'bg-white/10 hover:bg-white/20 text-white',
+                'border'  => 'border-white/10',
+                'meta'    => 'text-white/60',
+            ],
+            'brand_light' => [
+                'wrapper' => 'bg-brandLight text-slate-950 border-slate-950/10',
+                'muted'   => 'text-slate-900/80',
+                'link'    => 'text-slate-900 hover:text-slate-950',
+                'heading' => 'text-slate-950',
+                'chip'    => 'bg-slate-950/10 hover:bg-slate-950/20 text-slate-950',
+                'border'  => 'border-slate-950/10',
+                'meta'    => 'text-slate-900/70',
+            ],
+            'brand_bg' => [
+                'wrapper' => 'bg-brandBg text-gray-800 border-gray-200',
+                'muted'   => 'text-gray-600',
+                'link'    => 'text-gray-700 hover:text-gray-950',
+                'heading' => 'text-gray-900',
+                'chip'    => 'bg-gray-200/80 hover:bg-gray-300 text-gray-800',
+                'border'  => 'border-gray-200',
+                'meta'    => 'text-gray-500',
+            ],
+            'white' => [
+                'wrapper' => 'bg-white text-gray-800 border-gray-200',
+                'muted'   => 'text-gray-600',
+                'link'    => 'text-gray-700 hover:text-gray-950',
+                'heading' => 'text-gray-900',
+                'chip'    => 'bg-gray-100 hover:bg-gray-200 text-gray-800',
+                'border'  => 'border-gray-200',
+                'meta'    => 'text-gray-500',
+            ],
+            default => [
+                'wrapper' => 'bg-gray-900 text-gray-400 border-gray-800',
+                'muted'   => 'text-gray-400',
+                'link'    => 'text-gray-400 hover:text-white',
+                'heading' => 'text-white',
+                'chip'    => 'bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white',
+                'border'  => 'border-gray-800',
+                'meta'    => 'text-gray-500',
+            ],
+        };
+    @endphp
+
     <!-- FOOTER DINÁMICO MARCA BLANCA -->
-    <footer class="bg-gray-900 text-gray-400 border-t border-gray-800 pt-16 pb-12">
+    <footer class="border-t {{ $footerTheme['wrapper'] }} {{ $footerVariant === 'compact' ? 'py-10' : 'pt-16 pb-12' }}">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-gray-800">
-                
-                <!-- Información de la Empresa -->
-                <div class="space-y-4 md:col-span-2">
-                    <a href="/" class="flex items-center gap-3">
-                        @if(!empty($globalSettings['footer_logo']) || !empty($globalSettings['header_logo']))
-                            <img src="{{ asset('storage/' . ($globalSettings['footer_logo'] ?? $globalSettings['header_logo'])) }}" alt="Logo Footer" class="h-10 w-auto object-contain">
+
+            @if($footerVariant === 'compact')
+                <div class="flex flex-col md:flex-row items-center justify-between gap-6 pb-8 border-b {{ $footerTheme['border'] }}">
+                    <a href="{{ $homeUrl }}" class="flex items-center gap-3 shrink-0">
+                        @if(!empty($footerLogo))
+                            <img src="{{ asset('storage/' . $footerLogo) }}" alt="Logo Footer" class="h-9 w-auto object-contain">
                         @else
-                            <span class="text-2xl font-black tracking-tight text-white">
-                                {{ $globalSettings['site_name'] ?? 'Mi Empresa' }}
-                            </span>
+                            <span class="text-xl font-black tracking-tight {{ $footerTheme['heading'] }}">{{ $siteName }}</span>
                         @endif
                     </a>
-                    <p class="text-sm max-w-sm leading-relaxed text-gray-400">
-                        {{ $globalSettings['site_description'] ?? 'Servicios profesionales, soluciones integrales y atención personalizada para potenciar tu presencia digital.' }}
-                    </p>
-                </div>
 
-                <!-- Enlaces de Navegación ($headerMenu) -->
-                <div>
-                    <h4 class="text-white font-bold uppercase text-xs tracking-wider mb-4">Navegación</h4>
-                    <ul class="space-y-2.5 text-sm">
+                    <nav class="flex flex-wrap items-center justify-center gap-6 text-sm">
                         @if(isset($headerMenu))
-                            @foreach(array_slice($headerMenu, 0, 5) as $fItem)
-                                <li>
-                                    <a href="{{ $fItem['url'] }}" class="hover:text-white transition-colors">
-                                        {{ $fItem['title'] }}
-                                    </a>
-                                </li>
+                            @foreach(array_slice($headerMenu, 0, 6) as $fItem)
+                                <a href="{{ $fItem['url'] }}" target="{{ $fItem['target'] ?? '_self' }}" class="{{ $footerTheme['link'] }} transition-colors">
+                                    {{ $fItem['title'] }}
+                                </a>
                             @endforeach
                         @endif
-                    </ul>
+                    </nav>
+
+                    @if(!empty($footerSocials))
+                        <div class="flex items-center gap-3">
+                            @foreach($footerSocials as $soc)
+                                <a href="{{ $soc['url'] }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $soc['title'] }}" class="w-9 h-9 rounded-xl {{ $footerTheme['chip'] }} flex items-center justify-center transition-colors">
+                                    <i class="{{ $soc['icon'] }} text-sm"></i>
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
 
-                <!-- Redes Sociales y Enlaces Externos -->
-                <div>
-                    <h4 class="text-white font-bold uppercase text-xs tracking-wider mb-4">Redes</h4>
-                    <div class="flex gap-3">
-                        @if(!empty($globalSettings['instagram_url']))
-                            <a href="{{ $globalSettings['instagram_url'] }}" target="_blank" class="w-10 h-10 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white flex items-center justify-center transition-colors">
-                                <i class="fa-brands fa-instagram text-base"></i>
-                            </a>
+            @elseif($footerVariant === 'centered')
+                <div class="flex flex-col items-center text-center space-y-6 pb-12 border-b {{ $footerTheme['border'] }}">
+                    <a href="{{ $homeUrl }}" class="inline-flex items-center gap-3">
+                        @if(!empty($footerLogo))
+                            <img src="{{ asset('storage/' . $footerLogo) }}" alt="Logo Footer" class="h-12 w-auto object-contain">
+                        @else
+                            <span class="text-2xl font-black tracking-tight {{ $footerTheme['heading'] }}">{{ $siteName }}</span>
                         @endif
-                        @if(!empty($globalSettings['facebook_url']))
-                            <a href="{{ $globalSettings['facebook_url'] }}" target="_blank" class="w-10 h-10 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white flex items-center justify-center transition-colors">
-                                <i class="fa-brands fa-facebook-f text-base"></i>
-                            </a>
+                    </a>
+
+                    <p class="text-sm max-w-xl leading-relaxed {{ $footerTheme['muted'] }}">
+                        {{ $siteDesc }}
+                    </p>
+
+                    <nav class="flex flex-wrap items-center justify-center gap-6 text-sm font-medium">
+                        @if(isset($headerMenu))
+                            @foreach(array_slice($headerMenu, 0, 6) as $fItem)
+                                <a href="{{ $fItem['url'] }}" target="{{ $fItem['target'] ?? '_self' }}" class="{{ $footerTheme['link'] }} transition-colors">
+                                    {{ $fItem['title'] }}
+                                </a>
+                            @endforeach
                         @endif
-                        @if(!empty($globalSettings['tiktok_url']))
-                            <a href="{{ $globalSettings['tiktok_url'] }}" target="_blank" class="w-10 h-10 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white flex items-center justify-center transition-colors">
-                                <i class="fa-brands fa-tiktok text-base"></i>
-                            </a>
+                    </nav>
+
+                    @if(!empty($footerSocials))
+                        <div class="flex items-center justify-center gap-3 pt-1">
+                            @foreach($footerSocials as $soc)
+                                <a href="{{ $soc['url'] }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $soc['title'] }}" class="w-10 h-10 rounded-xl {{ $footerTheme['chip'] }} flex items-center justify-center transition-colors">
+                                    <i class="{{ $soc['icon'] }} text-base"></i>
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+            @else
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b {{ $footerTheme['border'] }}">
+                    <div class="space-y-4 md:col-span-2">
+                        <a href="{{ $homeUrl }}" class="flex items-center gap-3">
+                            @if(!empty($footerLogo))
+                                <img src="{{ asset('storage/' . $footerLogo) }}" alt="Logo Footer" class="h-10 w-auto object-contain">
+                            @else
+                                <span class="text-2xl font-black tracking-tight {{ $footerTheme['heading'] }}">{{ $siteName }}</span>
+                            @endif
+                        </a>
+                        <p class="text-sm max-w-sm leading-relaxed {{ $footerTheme['muted'] }}">
+                            {{ $siteDesc }}
+                        </p>
+                    </div>
+
+                    <div>
+                        <h4 class="{{ $footerTheme['heading'] }} font-bold uppercase text-xs tracking-wider mb-4">Navegación</h4>
+                        <ul class="space-y-2.5 text-sm">
+                            @if(isset($headerMenu))
+                                @foreach(array_slice($headerMenu, 0, 5) as $fItem)
+                                    <li>
+                                        <a href="{{ $fItem['url'] }}" target="{{ $fItem['target'] ?? '_self' }}" class="{{ $footerTheme['link'] }} transition-colors">
+                                            {{ $fItem['title'] }}
+                                        </a>
+                                    </li>
+                                @endforeach
+                            @endif
+                        </ul>
+                    </div>
+
+                    <div>
+                        <h4 class="{{ $footerTheme['heading'] }} font-bold uppercase text-xs tracking-wider mb-4">Redes</h4>
+                        @if(!empty($footerSocials))
+                            <div class="flex flex-wrap gap-3">
+                                @foreach($footerSocials as $soc)
+                                    <a href="{{ $soc['url'] }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $soc['title'] }}" class="w-10 h-10 rounded-xl {{ $footerTheme['chip'] }} flex items-center justify-center transition-colors">
+                                        <i class="{{ $soc['icon'] }} text-base"></i>
+                                    </a>
+                                @endforeach
+                            </div>
+                        @else
+                            <p class="text-xs {{ $footerTheme['meta'] }}">Agrega redes sociales en Configuración → Diseño y Contacto.</p>
                         @endif
                     </div>
                 </div>
-            </div>
+            @endif
 
             <!-- Copyright -->
-            <div class="pt-8 flex flex-col sm:flex-row justify-between items-center text-xs text-gray-500 gap-4">
-                <p>© {{ date('Y') }} {{ $globalSettings['site_name'] ?? 'Mi Empresa' }}. Todos los derechos reservados.</p>
-                <p>Plataforma impulsada por Inteligencia Artificial.</p>
+            <div class="{{ $footerVariant === 'compact' ? 'pt-6' : 'pt-8' }} flex flex-col sm:flex-row justify-between items-center text-xs {{ $footerTheme['meta'] }} gap-4">
+                <p>© {{ date('Y') }} {{ $siteName }}. Todos los derechos reservados.</p>
+                <p>Plataforma impulsada por Inteligencia Artificial <a href="https://webiconica.com" target="_blank" class="text-emerald-500 hover:text-emerald-400">webiconica.com</a>.</p>
             </div>
         </div>
     </footer>

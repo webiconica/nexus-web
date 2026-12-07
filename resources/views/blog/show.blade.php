@@ -1,6 +1,13 @@
 @extends('layouts.web')
 
 @section('content')
+    @php
+        $previewTenantSlug = request()->route('tenantSlug');
+        $blogIndexUrl = $previewTenantSlug
+            ? route('tenant.preview.blog.index', $previewTenantSlug)
+            : route('blog.index');
+    @endphp
+
     <article class="py-24 bg-white min-h-screen">
         
         <!-- ENCABEZADO DEL ARTÍCULO -->
@@ -61,7 +68,7 @@
                     }
                  }">
                 
-                <a href="{{ route('blog.index') }}" class="inline-flex items-center gap-2 text-gray-500 hover:text-gray-900 font-bold text-sm transition-colors">
+                <a href="{{ $blogIndexUrl }}" class="inline-flex items-center gap-2 text-gray-500 hover:text-gray-900 font-bold text-sm transition-colors">
                     <i class="fa-solid fa-arrow-left text-xs"></i> Volver a todos los artículos
                 </a>
                 

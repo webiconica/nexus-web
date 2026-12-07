@@ -83,13 +83,8 @@ class RegisteredUserController extends Controller
                 'password'  => Hash::make($request->password),
             ]);
 
-            // Asignar rol de Spatie si existe en la base de datos
-            if (class_exists(\Spatie\Permission\Models\Role::class)) {
-                $role = \Spatie\Permission\Models\Role::whereIn('name', ['admin', 'cliente', 'client'])->first();
-                if ($role) {
-                    $user->assignRole($role);
-                }
-            }
+            $adminRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Admin']);
+            $user->assignRole($adminRole);
 
             return $user;
         });

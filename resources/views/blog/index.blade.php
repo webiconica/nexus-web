@@ -1,6 +1,10 @@
 @extends('layouts.web')
 
 @section('content')
+    @php
+        $previewTenantSlug = request()->route('tenantSlug');
+    @endphp
+
     <div class="py-24 bg-gray-50/50 min-h-screen">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             
@@ -21,10 +25,16 @@
             @if($posts->count() > 0)
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                     @foreach($posts as $post)
+                        @php
+                            $articleUrl = $previewTenantSlug
+                                ? route('tenant.preview.blog.show', [$previewTenantSlug, $post->slug])
+                                : route('blog.show', $post->slug);
+                        @endphp
+
                         <article class="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-xl transition-all duration-300 flex flex-col group hover:-translate-y-1">
                             
                             <!-- Imagen destacada -->
-                            <a href="{{ route('blog.show', $post->slug) }}" class="block aspect-video bg-gray-100 overflow-hidden relative">
+                            <a href="{{ $articleUrl }}" class="block aspect-video bg-gray-100 overflow-hidden relative">
                                 @if($post->featured_image)
                                     <img src="{{ $post->featured_image }}" alt="{{ $post->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                                 @else
@@ -42,14 +52,14 @@
                                 </div>
 
                                 <h2 class="text-xl font-bold text-gray-900 mb-3 leading-snug group-hover:text-gray-600 transition-colors">
-                                    <a href="{{ route('blog.show', $post->slug) }}">{{ $post->title }}</a>
+                                    <a href="{{ $articleUrl }}">{{ $post->title }}</a>
                                 </h2>
 
                                 <p class="text-gray-500 text-sm mb-6 flex-1 line-clamp-3 leading-relaxed">
                                     {{ $post->excerpt ?? Str::limit(strip_tags($post->content), 120) }}
                                 </p>
 
-                                <a href="{{ route('blog.show', $post->slug) }}" class="font-bold text-gray-900 group-hover:text-gray-600 transition-colors inline-flex items-center gap-2 text-sm mt-auto">
+                                <a href="{{ $articleUrl }}" class="font-bold text-gray-900 group-hover:text-gray-600 transition-colors inline-flex items-center gap-2 text-sm mt-auto">
                                     Leer artículo <i class="fa-solid fa-arrow-right text-xs transition-transform group-hover:translate-x-1"></i>
                                 </a>
                             </div>

@@ -3,15 +3,14 @@
     $currentTenant = class_exists(\App\Services\TenantContext::class)
         ? \App\Services\TenantContext::current()
         : null;
-    $resolvedTenantId = $currentTenant?->id ?? ($globalSettings['tenant_id'] ?? 1);
+    $resolvedTenantId = (int) ($currentTenant?->id ?? ($globalSettings['tenant_id'] ?? 1));
     $googleAdsId = $currentTenant?->google_ads_id ?? '';
     $googleAdsLabel = $currentTenant?->google_ads_conversion_label ?? '';
 @endphp
 
 <script>
 (function () {
-    // Captura y conserva parámetros de atribución (Google Ads / Meta Ads) durante 90 días
-    const STORAGE_KEY = 'webiconica_ads_attribution';
+    const STORAGE_KEY = 'webiconica_ads_attribution_{{ $resolvedTenantId }}';
     const TRACKING_KEYS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'utm_source', 'utm_medium', 'utm_campaign'];
 
     function readCookie(name) {
@@ -111,27 +110,27 @@ document.addEventListener('alpine:init', () => {
                 delete dynamicData.website;
             }
 
-            let rawNumber = @json($globalSettings['whatsapp_number'] ?? '');
-            let whaNumber = String(rawNumber).replace(/[^0-9]/g, '');
+            const rawNumber = @json($globalSettings['whatsapp_number'] ?? '');
+            const whaNumber = String(rawNumber).replace(/[^0-9]/g, '');
+            const hasWhatsapp = whaNumber.length >= 10;
 
-            if (!whaNumber) {
-                whaNumber = '5215539796157';
-            }
+            let whatsappUrl = '';
+            let whatsappTab = null;
 
-            let siteName = @json($globalSettings['site_name'] ?? 'Mi sitio web');
-            let text = `¡Hola! Vengo desde el sitio web *${siteName}*:\n\n`;
+            if (hasWhatsapp) {
+                const siteName = @json($globalSettings['site_name'] ?? 'Mi sitio web');
+                let text = `¡Hola! Vengo desde el sitio web *${siteName}*:\n\n`;
 
-            for (const [campo, valor] of Object.entries(dynamicData)) {
-                if (valor && typeof valor === 'string' && valor.trim() !== '') {
-                    const label = campo.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-                    text += `📌 *${label}:* ${valor}\n`;
+                for (const [campo, valor] of Object.entries(dynamicData)) {
+                    if (valor && typeof valor === 'string' && valor.trim() !== '') {
+                        const label = campo.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+                        text += `📌 *${label}:* ${valor}\n`;
+                    }
                 }
+
+                whatsappUrl = `https://api.whatsapp.com/send?phone=${whaNumber}&text=${encodeURIComponent(text)}`;
+                whatsappTab = window.open('about:blank', '_blank');
             }
-
-            const whatsappUrl = `https://api.whatsapp.com/send?phone=${whaNumber}&text=${encodeURIComponent(text)}`;
-
-            // Abrir pestaña de forma síncrona para evitar bloqueo de pop-ups
-            let whatsappTab = window.open('about:blank', '_blank');
 
             this.isSubmitting = true;
 
@@ -142,7 +141,7 @@ document.addEventListener('alpine:init', () => {
                 const trackingData = typeof window.getCmsAttribution === 'function' ? window.getCmsAttribution() : {};
 
                 const payload = {
-                    tenant_id: @json((int) $resolvedTenantId),
+                    tenant_id: @json($resolvedTenantId),
                     origen: document.title || 'Formulario Web',
                     datos_formulario: dynamicData,
                     tracking: trackingData,
@@ -170,7 +169,6 @@ document.addEventListener('alpine:init', () => {
 
                 const resData = await response.json().catch(() => ({}));
 
-                // Si falla Turnstile o la validación del backend, abortar sin disparar conversión
                 if (response.status === 422 || response.status === 403) {
                     if (whatsappTab && !whatsappTab.closed) {
                         whatsappTab.close();
@@ -183,7 +181,6 @@ document.addEventListener('alpine:init', () => {
                 if (response.ok) {
                     const formId = (formElement && formElement.id) ? formElement.id : 'cms-form-default';
 
-                    // Normalizar teléfono a E.164 (+52...) y correo para Conversiones Avanzadas
                     const rawPhone = String(
                         dynamicData.telefono || dynamicData.phone || dynamicData.whatsapp || dynamicData.celular || ''
                     ).replace(/\D+/g, '');
@@ -194,7 +191,6 @@ document.addEventListener('alpine:init', () => {
                         dynamicData.email || dynamicData.correo || ''
                     ).trim().toLowerCase();
 
-                    // 1. Evento universal para Google Tag Manager (GTM)
                     window.dataLayer = window.dataLayer || [];
                     window.dataLayer.push({
                         'event': 'cms_lead_submitted',
@@ -207,7 +203,6 @@ document.addEventListener('alpine:init', () => {
                         }
                     });
 
-                    // 2. Disparo directo a Google Ads (si el tenant configuró AW-ID y Label sin GTM)
                     const gAdsId = @json($googleAdsId);
                     const gAdsLabel = @json($googleAdsLabel);
                     if (gAdsId && gAdsLabel && typeof window.gtag === 'function') {
@@ -223,22 +218,26 @@ document.addEventListener('alpine:init', () => {
                         });
                     }
 
-                    this.showToast('¡Solicitud recibida! Redirigiendo a WhatsApp...');
+                    this.showToast(hasWhatsapp
+                        ? '¡Solicitud recibida! Redirigiendo a WhatsApp...'
+                        : '¡Solicitud recibida! Un asesor se pondrá en contacto contigo.');
                 }
             } catch (error) {
                 console.error("Error guardando lead en CRM:", error);
             }
 
-            if (whatsappTab && !whatsappTab.closed) {
-                whatsappTab.location.href = whatsappUrl;
-            } else {
-                const link = document.createElement('a');
-                link.href = whatsappUrl;
-                link.target = '_blank';
-                link.rel = 'noopener noreferrer';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
+            if (hasWhatsapp) {
+                if (whatsappTab && !whatsappTab.closed) {
+                    whatsappTab.location.href = whatsappUrl;
+                } else {
+                    const link = document.createElement('a');
+                    link.href = whatsappUrl;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                }
             }
 
             if (formElement) {

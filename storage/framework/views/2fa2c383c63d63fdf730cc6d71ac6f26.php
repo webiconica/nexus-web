@@ -9,7 +9,7 @@
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=inter:400,500,600&display=swap" rel="stylesheet" />
-        
+
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/6.65.7/codemirror.min.css">
@@ -20,15 +20,15 @@
         <?php
             $currentTenant = \App\Services\TenantContext::current();
             $crmOnly       = $currentTenant?->crm_only_mode ?? false;
-            $isMainTenant  = ($currentTenant?->id ?? 1) === 1;
+            $isSuperAdmin  = auth()->check() && auth()->user()->hasRole('Super Admin');
         ?>
 
         <div class="min-h-screen bg-gray-50 flex">
-            
+
             <aside class="w-64 bg-white shadow-lg h-screen fixed top-0 left-0 flex flex-col z-50">
                 <div class="h-20 flex flex-col items-center justify-center border-b border-gray-100 px-4">
                     <span class="text-2xl font-bold text-brandDark tracking-widest uppercase">Webicónica</span>
-                    <?php if($currentTenant && $currentTenant->id !== 1): ?>
+                    <?php if($currentTenant && (!$isSuperAdmin || $currentTenant->id !== 1)): ?>
                         <span class="text-[11px] font-semibold text-gray-400 truncate max-w-full"><?php echo e($currentTenant->name); ?></span>
                     <?php endif; ?>
                 </div>
@@ -45,7 +45,7 @@
                         <i class="fas fa-plug w-5 text-center"></i> Webhooks & Meta CAPI
                     </a>
 
-                    <?php if($isMainTenant): ?>
+                    <?php if($isSuperAdmin): ?>
                         <a href="<?php echo e(route('admin.tenants.index')); ?>"
                            class="flex items-center gap-3 px-4 py-3 rounded-xl font-semibold transition-all duration-300 <?php echo e(request()->routeIs('admin.tenants.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark'); ?>">
                             <i class="fas fa-building w-5 text-center"></i> Clientes Multi-Tenant
@@ -97,7 +97,7 @@
                     </form>
                 </div>
             </aside>
-            
+
             <div class="flex-1 ml-64 flex flex-col min-h-screen">
                 <?php if(isset($header)): ?>
                     <header class="bg-white shadow-sm border-b border-gray-100 h-20 flex items-center">
@@ -136,7 +136,7 @@
                     } catch(e) {
                         console.error('Error al desempaquetar el contenido:', e);
                     }
-                    
+
                     this.$refs.textarea.value = rawContent;
 
                     this.editor = CodeMirror.fromTextArea(this.$refs.textarea, {
@@ -162,7 +162,7 @@
                 format() {
                     if (!this.editor) return;
                     const unformattedCode = this.editor.getValue();
-                    
+
                     const formattedCode = html_beautify(unformattedCode, {
                         indent_size: 4,
                         indent_char: ' ',
@@ -171,7 +171,7 @@
                         unformatted: ['script', 'style', 'code', 'span', 'a', 'textarea'],
                         wrap_line_length: 0
                     });
-                    
+
                     const cursor = this.editor.getCursor();
                     this.editor.setValue(formattedCode);
                     this.editor.setCursor(cursor);

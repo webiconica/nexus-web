@@ -9,10 +9,19 @@ use Illuminate\Support\Facades\Auth;
 class TenantContext
 {
     protected static ?Tenant $currentTenant = null;
+    protected static ?int $resolvedAuthTenantId = null;
+    protected static ?Tenant $resolvedAuthTenant = null;
 
     public static function set(?Tenant $tenant): void
     {
         self::$currentTenant = $tenant;
+    }
+
+    public static function clear(): void
+    {
+        self::$currentTenant = null;
+        self::$resolvedAuthTenantId = null;
+        self::$resolvedAuthTenant = null;
     }
 
     public static function current(): ?Tenant
@@ -22,17 +31,30 @@ class TenantContext
         }
 
         if (Auth::check() && !empty(Auth::user()->tenant_id)) {
-            self::$currentTenant = Tenant::find(Auth::user()->tenant_id);
-            return self::$currentTenant;
+            $userTenantId = (int) Auth::user()->tenant_id;
+
+            if (self::$resolvedAuthTenantId !== $userTenantId) {
+                self::$resolvedAuthTenant = Tenant::find($userTenantId);
+                self::$resolvedAuthTenantId = $userTenantId;
+            }
+
+            return self::$resolvedAuthTenant;
         }
 
-        // Fallback seguro para instalaciones dedicadas de 1 solo cliente
-        self::$currentTenant = Tenant::find(1);
-        return self::$currentTenant;
+        // Fallback público sin guardarlo en $currentTenant para no pisar sesiones autenticadas
+        return Tenant::find(1);
     }
 
     public static function id(): int
     {
+        if (self::$currentTenant !== null) {
+            return self::$currentTenant->id;
+        }
+
+        if (Auth::check() && !empty(Auth::user()->tenant_id)) {
+            return (int) Auth::user()->tenant_id;
+        }
+
         return self::current()?->id ?? 1;
     }
 
@@ -57,11 +79,14 @@ class TenantContext
             }
         }
 
-        // Resolución por subdominio o dominio personalizado
         $host = $request->getHost();
-        $tenantByDomain = Tenant::where('custom_domain', $host)
-            ->orWhere('slug', explode('.', $host)[0])
-            ->where('is_active', true)
+        $subdomain = explode('.', $host)[0];
+
+        $tenantByDomain = Tenant::where('is_active', true)
+            ->where(function ($query) use ($host, $subdomain) {
+                $query->where('custom_domain', $host)
+                    ->orWhere('slug', $subdomain);
+            })
             ->first();
 
         if ($tenantByDomain) {

@@ -10,9 +10,13 @@
         </div>
     </x-slot>
 
+    @php
+        $currentTenant = \App\Services\TenantContext::current();
+    @endphp
+
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            
+
             @if(session('status'))
                 <div class="mb-4 p-4 bg-green-50 border-l-4 border-green-500 text-green-700 rounded-r-xl text-sm font-medium">
                     {{ session('status') == 'pagina-creada' ? '¡Página creada con éxito!' : (session('status') == 'pagina-actualizada' ? '¡Cambios guardados correctamente!' : 'Página eliminada del sistema.') }}
@@ -37,10 +41,21 @@
                                 </thead>
                                 <tbody class="text-sm divide-y divide-gray-100">
                                     @foreach($pages as $p)
+                                        @php
+                                            if ($currentTenant && !empty($currentTenant->custom_domain)) {
+                                                $publicUrl = 'https://' . $currentTenant->custom_domain . ($p->slug === 'inicio' ? '/' : '/' . $p->slug);
+                                            } elseif ($currentTenant && $currentTenant->id !== 1) {
+                                                $publicUrl = $p->slug === 'inicio'
+                                                    ? route('tenant.preview.home', $currentTenant->slug)
+                                                    : route('tenant.preview.pages.show', [$currentTenant->slug, $p->slug]);
+                                            } else {
+                                                $publicUrl = $p->slug === 'inicio' ? url('/') : url('/' . $p->slug);
+                                            }
+                                        @endphp
                                         <tr class="hover:bg-gray-50/50 transition">
                                             <td class="p-4 font-bold text-gray-800">{{ $p->title }}</td>
                                             <td class="p-4 text-brandLight font-mono">
-                                                <a href="{{ url('/' . $p->slug) }}" target="_blank" class="hover:underline">
+                                                <a href="{{ $publicUrl }}" target="_blank" class="hover:underline">
                                                     /{{ $p->slug }} <i class="fa-solid fa-arrow-up-right-from-square text-[10px] ml-1"></i>
                                                 </a>
                                             </td>

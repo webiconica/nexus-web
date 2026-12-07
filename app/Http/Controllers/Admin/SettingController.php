@@ -3,24 +3,25 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Setting;
 use App\Models\AiUsageLog;
+use App\Models\Setting;
 use App\Services\GeminiService;
+use App\Services\TenantContext;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 class SettingController extends Controller
 {
     /**
-     * Muestra el formulario con las configuraciones actuales.
+     * Muestra el formulario con las configuraciones del tenant activo.
      */
     public function index()
     {
         $settings = Setting::pluck('value', 'key')->toArray();
         $aiModels = GeminiService::availableModels();
         $aiSummary = GeminiService::getUsageSummary();
-        
+
         return view('admin.settings.index', compact('settings', 'aiModels', 'aiSummary'));
     }
 
@@ -29,45 +30,51 @@ class SettingController extends Controller
      */
     public function update(Request $request)
     {
+        $tenantId = TenantContext::id();
         $data = $request->except(['_token', '_method']);
 
+        // 1. Switches booleanos (se procesan una sola vez y se sacan de $data)
         $booleanKeys = ['ai_enabled', 'chatbot_enabled'];
         foreach ($booleanKeys as $boolKey) {
             Setting::updateOrCreate(
-                ['key' => $boolKey],
-                ['value' => $request->has($boolKey) ? '1' : '0']
+                ['tenant_id' => $tenantId, 'key' => $boolKey],
+                ['value' => $request->has($boolKey) ? '1' : '0', 'type' => 'text']
             );
+            unset($data[$boolKey]);
         }
 
-        Cache::forget('global_settings');
+        // 2. Archivos aislados por tenant y campos dinámicos
+        $storageFolder = "tenants/{$tenantId}/settings";
 
         foreach ($data as $key => $value) {
             if ($request->hasFile($key)) {
                 $file = $request->file($key);
                 $oldSetting = Setting::where('key', $key)->first();
-                
+
                 if ($oldSetting && $oldSetting->value) {
                     Storage::disk('public')->delete($oldSetting->value);
                 }
 
                 $fileName = $key . '_' . time() . '.' . $file->getClientOriginalExtension();
-                $path = $file->storeAs('settings', $fileName, 'public');
-                
+                $path = $file->storeAs($storageFolder, $fileName, 'public');
+
                 Setting::updateOrCreate(
-                    ['key' => $key], 
+                    ['tenant_id' => $tenantId, 'key' => $key],
                     ['value' => $path, 'type' => 'image']
                 );
             } else {
                 $type = str_ends_with($key, '_scripts') ? 'code' : 'text';
 
                 Setting::updateOrCreate(
-                    ['key' => $key], 
+                    ['tenant_id' => $tenantId, 'key' => $key],
                     ['value' => $value, 'type' => $type]
                 );
             }
         }
 
+        // 3. Limpiar caché específica del tenant activo
         Cache::forget('global_settings');
+        Cache::forget("global_settings_tenant_{$tenantId}");
 
         return redirect()->back()->with('success', '¡Configuración global actualizada correctamente!');
     }
@@ -80,8 +87,10 @@ class SettingController extends Controller
 
     public function resetAiUsage()
     {
-        AiUsageLog::truncate();
-        return back()->with('success', 'El historial de consumo de IA ha sido reiniciado a $0.00 MXN.');
+        // Usar delete() en lugar de truncate() para respetar el filtro tenant_id de BelongsToTenant
+        AiUsageLog::query()->delete();
+
+        return back()->with('success', 'El historial de consumo de IA de este sitio ha sido reiniciado a $0.00 MXN.');
     }
 
     /**
@@ -89,20 +98,23 @@ class SettingController extends Controller
      */
     public function generateTheme(Request $request, GeminiService $gemini)
     {
-        if (!$gemini->isEnabled()) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'La Inteligencia Artificial está desactivada o falta configurar la API Key en Configuración Global.'
-            ], 403);
-        }
-
         $contexto = trim((string) $request->input('contexto', ''));
 
         if ($contexto === '') {
             return response()->json([
-                'status' => 'error',
-                'message' => 'Por favor selecciona o describe el giro de tu negocio.'
+                'status'  => 'error',
+                'message' => 'Por favor selecciona o describe el giro de tu negocio.',
             ], 422);
+        }
+
+        // Lectura estricta desde la BD del tenant activo (sin depender del .env)
+        $apiKey = Setting::where('key', 'gemini_api_key')->value('value');
+
+        if (empty(trim((string) $apiKey))) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Falta la API Key de Gemini. Ve a la pestaña Motor IA & Chatbot y guarda los cambios antes de usar el botón mágico.',
+            ], 400);
         }
 
         $prompt = <<<EOT
@@ -120,7 +132,7 @@ REGLAS ESTRICTAS:
 EOT;
 
         $schema = [
-            'type' => 'OBJECT',
+            'type'       => 'OBJECT',
             'properties' => [
                 'brandDark'  => ['type' => 'STRING'],
                 'brandLight' => ['type' => 'STRING'],
@@ -148,13 +160,12 @@ EOT;
 
             return response()->json([
                 'status'  => 'error',
-                'message' => 'La IA no devolvió un formato de colores válido.'
+                'message' => 'La IA no devolvió un formato de colores válido.',
             ], 500);
-
         } catch (\Exception $e) {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Error de IA: ' . $e->getMessage()
+                'message' => 'Error de IA: ' . $e->getMessage(),
             ], 500);
         }
     }

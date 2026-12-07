@@ -8,6 +8,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Http;
 
+use App\Services\TenantContext;
+use Illuminate\Validation\Rule;
+
 class PostController extends Controller
 {
     // 1. Mostrar la lista de artículos
@@ -29,7 +32,12 @@ class PostController extends Controller
     {
         $validatedData = $request->validate([
             'title' => 'required|max:255',
-            'slug' => 'nullable|string|max:255|unique:posts,slug',
+            'slug' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('pages', 'slug')->where('tenant_id', TenantContext::id()),
+            ],
             'excerpt' => 'nullable|string',
             'content' => 'required|string',
             'featured_image' => 'nullable|string', // AHORA ES UN TEXTO (URL de la Biblioteca)
@@ -63,7 +71,14 @@ class PostController extends Controller
     {
         $validatedData = $request->validate([
             'title' => 'required|max:255',
-            'slug' => 'required|string|max:255|unique:posts,slug,' . $post->id,
+            'slug' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('pages', 'slug')
+                    ->where('tenant_id', TenantContext::id())
+                    ->ignore($page->id),
+            ],
             'excerpt' => 'nullable|string',
             'content' => 'required|string',
             'featured_image' => 'nullable|string', // AHORA ES UN TEXTO (URL de la Biblioteca)

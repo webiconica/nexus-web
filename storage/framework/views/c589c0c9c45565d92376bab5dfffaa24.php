@@ -77,7 +77,10 @@
     <?php
         $headerVariant = $globalSettings['header_variant'] ?? 'default';
         $logoSizeClass = $globalSettings['header_logo_size'] ?? 'h-10';
-        $whaNumber = $globalSettings['whatsapp_number'] ?? '';
+        $whaNumber     = $globalSettings['whatsapp_number'] ?? '';
+        $previewSlug   = request()->route('tenantSlug')
+            ?? (request()->is('s/*') ? request()->segment(2) : null);
+        $homeUrl       = $previewSlug ? route('tenant.preview.home', $previewSlug) : url('/');
     ?>
 
     <!-- HEADER DINÁMICO MARCA BLANCA -->
@@ -85,9 +88,9 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
             <?php if($headerVariant === 'centered'): ?>
-                <!-- VARIANTE 3: CENTRADO (Logo protagonista arriba + Menú debajo) -->
+                <!-- VARIANTE 3: CENTRADO -->
                 <div class="flex items-center justify-between md:justify-center py-3 md:pt-4 md:pb-2 relative">
-                    <a href="/" class="flex items-center gap-3 group">
+                    <a href="<?php echo e($homeUrl); ?>" class="flex items-center gap-3 group">
                         <?php if(!empty($globalSettings['header_logo'])): ?>
                             <img src="<?php echo e(asset('storage/' . $globalSettings['header_logo'])); ?>" alt="<?php echo e($globalSettings['site_name'] ?? 'Logo'); ?>" class="<?php echo e($logoSizeClass); ?> w-auto max-w-[260px] object-contain">
                         <?php else: ?>
@@ -145,11 +148,10 @@
                 </div>
 
             <?php else: ?>
-                <!-- VARIANTES 1 Y 2: ESTÁNDAR (h-20) O BARRA ALTA (h-28 para logos cuadrados/grandes) -->
+                <!-- VARIANTES 1 Y 2: ESTÁNDAR O BARRA ALTA -->
                 <div class="flex items-center justify-between <?php echo e($headerVariant === 'tall' ? 'h-28 py-2' : 'h-20'); ?>">
 
-                    <!-- Logo del Sitio -->
-                    <a href="/" class="flex items-center gap-3 group shrink-0">
+                    <a href="<?php echo e($homeUrl); ?>" class="flex items-center gap-3 group shrink-0">
                         <?php if(!empty($globalSettings['header_logo'])): ?>
                             <img src="<?php echo e(asset('storage/' . $globalSettings['header_logo'])); ?>" alt="<?php echo e($globalSettings['site_name'] ?? 'Logo'); ?>" class="<?php echo e($logoSizeClass); ?> w-auto max-w-[240px] object-contain">
                         <?php else: ?>
@@ -160,7 +162,6 @@
                         <?php endif; ?>
                     </a>
 
-                    <!-- Navegación Principal ($headerMenu) Desktop -->
                     <nav class="hidden md:flex items-center gap-8 font-semibold text-sm text-gray-600">
                         <?php if(isset($headerMenu)): ?>
                             <?php $__currentLoopData = $headerMenu; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
@@ -193,7 +194,6 @@
                         <?php endif; ?>
                     </nav>
 
-                    <!-- Botón de Contacto Rápido / WhatsApp Desktop -->
                     <div class="hidden md:flex items-center gap-4">
                         <?php if(!empty($whaNumber)): ?>
                             <a href="https://wa.me/<?php echo e(preg_replace('/[^0-9]/', '', $whaNumber)); ?>?text=Hola!%20Me%20gustar%C3%ADa%20solicitar%20informaci%C3%B3n." target="_blank" class="px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold transition-all flex items-center gap-2 text-sm">
@@ -203,7 +203,6 @@
                         <?php endif; ?>
                     </div>
 
-                    <!-- Botón Menú Mobile -->
                     <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden text-gray-700 hover:text-gray-900 p-2 rounded-lg focus:outline-none">
                         <i class="fa-solid" :class="mobileMenuOpen ? 'fa-xmark text-2xl' : 'fa-bars text-2xl'"></i>
                     </button>
@@ -212,7 +211,7 @@
 
         </div>
 
-        <!-- Menú Móvil Desplegable (Común a las 3 variantes) -->
+        <!-- Menú Móvil Desplegable -->
         <div x-show="mobileMenuOpen" x-transition class="md:hidden bg-white border-b border-gray-200 px-6 pt-2 pb-6 space-y-3 shadow-lg" style="display: none;">
             <?php if(isset($headerMenu)): ?>
                 <?php $__currentLoopData = $headerMenu; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
@@ -258,73 +257,229 @@
         <?php endif; ?>
     </main>
 
-    <!-- FOOTER DINÁMICO MARCA BLANCA -->
-    <footer class="bg-gray-900 text-gray-400 border-t border-gray-800 pt-16 pb-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-gray-800">
-                
-                <!-- Información de la Empresa -->
-                <div class="space-y-4 md:col-span-2">
-                    <a href="/" class="flex items-center gap-3">
-                        <?php if(!empty($globalSettings['footer_logo']) || !empty($globalSettings['header_logo'])): ?>
-                            <img src="<?php echo e(asset('storage/' . ($globalSettings['footer_logo'] ?? $globalSettings['header_logo']))); ?>" alt="Logo Footer" class="h-10 w-auto object-contain">
-                        <?php else: ?>
-                            <span class="text-2xl font-black tracking-tight text-white">
-                                <?php echo e($globalSettings['site_name'] ?? 'Mi Empresa'); ?>
+    <?php
+        $footerVariant = $globalSettings['footer_variant'] ?? 'default';
+        $footerLogo = $globalSettings['footer_logo'] ?? ($globalSettings['header_logo'] ?? null);
+        $siteName = $globalSettings['site_name'] ?? 'Mi Empresa';
+        $siteDesc = $globalSettings['site_description'] ?? 'Servicios profesionales, soluciones integrales y atención personalizada para potenciar tu presencia digital.';
 
-                            </span>
+        $footerSocials = [];
+        if (!empty($globalSettings['contact_directory_json'])) {
+            $decodedContact = json_decode($globalSettings['contact_directory_json'], true);
+            if (!empty($decodedContact['socials']) && is_array($decodedContact['socials'])) {
+                foreach ($decodedContact['socials'] as $soc) {
+                    if (!empty($soc['url'])) {
+                        $net = strtolower($soc['network'] ?? '');
+                        $icon = match (true) {
+                            str_contains($net, 'facebook') => 'fa-brands fa-facebook-f',
+                            str_contains($net, 'instagram') => 'fa-brands fa-instagram',
+                            str_contains($net, 'tiktok') => 'fa-brands fa-tiktok',
+                            str_contains($net, 'youtube') => 'fa-brands fa-youtube',
+                            str_contains($net, 'linkedin') => 'fa-brands fa-linkedin-in',
+                            str_contains($net, 'twitter') || str_contains($net, 'x ') || $net === 'x' => 'fa-brands fa-x-twitter',
+                            str_contains($net, 'spotify') => 'fa-brands fa-spotify',
+                            str_contains($net, 'maps') || str_contains($net, 'ubicación') => 'fa-solid fa-location-dot',
+                            default => 'fa-solid fa-link',
+                        };
+                        $footerSocials[] = [
+                            'title' => $soc['network'] ?? 'Red social',
+                            'url' => $soc['url'],
+                            'icon' => $icon,
+                        ];
+                    }
+                }
+            }
+        }
+
+        if (empty($footerSocials)) {
+            if (!empty($globalSettings['instagram_url'])) {
+                $footerSocials[] = ['title' => 'Instagram', 'url' => $globalSettings['instagram_url'], 'icon' => 'fa-brands fa-instagram'];
+            }
+            if (!empty($globalSettings['facebook_url'])) {
+                $footerSocials[] = ['title' => 'Facebook', 'url' => $globalSettings['facebook_url'], 'icon' => 'fa-brands fa-facebook-f'];
+            }
+            if (!empty($globalSettings['tiktok_url'])) {
+                $footerSocials[] = ['title' => 'TikTok', 'url' => $globalSettings['tiktok_url'], 'icon' => 'fa-brands fa-tiktok'];
+            }
+        }
+
+        $footerBgChoice = $globalSettings['footer_bg'] ?? 'dark';
+
+        $footerTheme = match ($footerBgChoice) {
+            'brand_dark' => [
+                'wrapper' => 'bg-brandDark text-white border-white/10',
+                'muted'   => 'text-white/75',
+                'link'    => 'text-white/85 hover:text-white',
+                'heading' => 'text-white',
+                'chip'    => 'bg-white/10 hover:bg-white/20 text-white',
+                'border'  => 'border-white/10',
+                'meta'    => 'text-white/60',
+            ],
+            'brand_light' => [
+                'wrapper' => 'bg-brandLight text-slate-950 border-slate-950/10',
+                'muted'   => 'text-slate-900/80',
+                'link'    => 'text-slate-900 hover:text-slate-950',
+                'heading' => 'text-slate-950',
+                'chip'    => 'bg-slate-950/10 hover:bg-slate-950/20 text-slate-950',
+                'border'  => 'border-slate-950/10',
+                'meta'    => 'text-slate-900/70',
+            ],
+            'brand_bg' => [
+                'wrapper' => 'bg-brandBg text-gray-800 border-gray-200',
+                'muted'   => 'text-gray-600',
+                'link'    => 'text-gray-700 hover:text-gray-950',
+                'heading' => 'text-gray-900',
+                'chip'    => 'bg-gray-200/80 hover:bg-gray-300 text-gray-800',
+                'border'  => 'border-gray-200',
+                'meta'    => 'text-gray-500',
+            ],
+            'white' => [
+                'wrapper' => 'bg-white text-gray-800 border-gray-200',
+                'muted'   => 'text-gray-600',
+                'link'    => 'text-gray-700 hover:text-gray-950',
+                'heading' => 'text-gray-900',
+                'chip'    => 'bg-gray-100 hover:bg-gray-200 text-gray-800',
+                'border'  => 'border-gray-200',
+                'meta'    => 'text-gray-500',
+            ],
+            default => [
+                'wrapper' => 'bg-gray-900 text-gray-400 border-gray-800',
+                'muted'   => 'text-gray-400',
+                'link'    => 'text-gray-400 hover:text-white',
+                'heading' => 'text-white',
+                'chip'    => 'bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white',
+                'border'  => 'border-gray-800',
+                'meta'    => 'text-gray-500',
+            ],
+        };
+    ?>
+
+    <!-- FOOTER DINÁMICO MARCA BLANCA -->
+    <footer class="border-t <?php echo e($footerTheme['wrapper']); ?> <?php echo e($footerVariant === 'compact' ? 'py-10' : 'pt-16 pb-12'); ?>">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+
+            <?php if($footerVariant === 'compact'): ?>
+                <div class="flex flex-col md:flex-row items-center justify-between gap-6 pb-8 border-b <?php echo e($footerTheme['border']); ?>">
+                    <a href="<?php echo e($homeUrl); ?>" class="flex items-center gap-3 shrink-0">
+                        <?php if(!empty($footerLogo)): ?>
+                            <img src="<?php echo e(asset('storage/' . $footerLogo)); ?>" alt="Logo Footer" class="h-9 w-auto object-contain">
+                        <?php else: ?>
+                            <span class="text-xl font-black tracking-tight <?php echo e($footerTheme['heading']); ?>"><?php echo e($siteName); ?></span>
                         <?php endif; ?>
                     </a>
-                    <p class="text-sm max-w-sm leading-relaxed text-gray-400">
-                        <?php echo e($globalSettings['site_description'] ?? 'Servicios profesionales, soluciones integrales y atención personalizada para potenciar tu presencia digital.'); ?>
 
-                    </p>
-                </div>
-
-                <!-- Enlaces de Navegación ($headerMenu) -->
-                <div>
-                    <h4 class="text-white font-bold uppercase text-xs tracking-wider mb-4">Navegación</h4>
-                    <ul class="space-y-2.5 text-sm">
+                    <nav class="flex flex-wrap items-center justify-center gap-6 text-sm">
                         <?php if(isset($headerMenu)): ?>
-                            <?php $__currentLoopData = array_slice($headerMenu, 0, 5); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $fItem): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                                <li>
-                                    <a href="<?php echo e($fItem['url']); ?>" class="hover:text-white transition-colors">
-                                        <?php echo e($fItem['title']); ?>
+                            <?php $__currentLoopData = array_slice($headerMenu, 0, 6); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $fItem): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                <a href="<?php echo e($fItem['url']); ?>" target="<?php echo e($fItem['target'] ?? '_self'); ?>" class="<?php echo e($footerTheme['link']); ?> transition-colors">
+                                    <?php echo e($fItem['title']); ?>
 
-                                    </a>
-                                </li>
+                                </a>
                             <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                         <?php endif; ?>
-                    </ul>
+                    </nav>
+
+                    <?php if(!empty($footerSocials)): ?>
+                        <div class="flex items-center gap-3">
+                            <?php $__currentLoopData = $footerSocials; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $soc): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                <a href="<?php echo e($soc['url']); ?>" target="_blank" rel="noopener noreferrer" aria-label="<?php echo e($soc['title']); ?>" class="w-9 h-9 rounded-xl <?php echo e($footerTheme['chip']); ?> flex items-center justify-center transition-colors">
+                                    <i class="<?php echo e($soc['icon']); ?> text-sm"></i>
+                                </a>
+                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
-                <!-- Redes Sociales y Enlaces Externos -->
-                <div>
-                    <h4 class="text-white font-bold uppercase text-xs tracking-wider mb-4">Redes</h4>
-                    <div class="flex gap-3">
-                        <?php if(!empty($globalSettings['instagram_url'])): ?>
-                            <a href="<?php echo e($globalSettings['instagram_url']); ?>" target="_blank" class="w-10 h-10 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white flex items-center justify-center transition-colors">
-                                <i class="fa-brands fa-instagram text-base"></i>
-                            </a>
+            <?php elseif($footerVariant === 'centered'): ?>
+                <div class="flex flex-col items-center text-center space-y-6 pb-12 border-b <?php echo e($footerTheme['border']); ?>">
+                    <a href="<?php echo e($homeUrl); ?>" class="inline-flex items-center gap-3">
+                        <?php if(!empty($footerLogo)): ?>
+                            <img src="<?php echo e(asset('storage/' . $footerLogo)); ?>" alt="Logo Footer" class="h-12 w-auto object-contain">
+                        <?php else: ?>
+                            <span class="text-2xl font-black tracking-tight <?php echo e($footerTheme['heading']); ?>"><?php echo e($siteName); ?></span>
                         <?php endif; ?>
-                        <?php if(!empty($globalSettings['facebook_url'])): ?>
-                            <a href="<?php echo e($globalSettings['facebook_url']); ?>" target="_blank" class="w-10 h-10 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white flex items-center justify-center transition-colors">
-                                <i class="fa-brands fa-facebook-f text-base"></i>
-                            </a>
+                    </a>
+
+                    <p class="text-sm max-w-xl leading-relaxed <?php echo e($footerTheme['muted']); ?>">
+                        <?php echo e($siteDesc); ?>
+
+                    </p>
+
+                    <nav class="flex flex-wrap items-center justify-center gap-6 text-sm font-medium">
+                        <?php if(isset($headerMenu)): ?>
+                            <?php $__currentLoopData = array_slice($headerMenu, 0, 6); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $fItem): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                <a href="<?php echo e($fItem['url']); ?>" target="<?php echo e($fItem['target'] ?? '_self'); ?>" class="<?php echo e($footerTheme['link']); ?> transition-colors">
+                                    <?php echo e($fItem['title']); ?>
+
+                                </a>
+                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                         <?php endif; ?>
-                        <?php if(!empty($globalSettings['tiktok_url'])): ?>
-                            <a href="<?php echo e($globalSettings['tiktok_url']); ?>" target="_blank" class="w-10 h-10 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white flex items-center justify-center transition-colors">
-                                <i class="fa-brands fa-tiktok text-base"></i>
-                            </a>
+                    </nav>
+
+                    <?php if(!empty($footerSocials)): ?>
+                        <div class="flex items-center justify-center gap-3 pt-1">
+                            <?php $__currentLoopData = $footerSocials; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $soc): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                <a href="<?php echo e($soc['url']); ?>" target="_blank" rel="noopener noreferrer" aria-label="<?php echo e($soc['title']); ?>" class="w-10 h-10 rounded-xl <?php echo e($footerTheme['chip']); ?> flex items-center justify-center transition-colors">
+                                    <i class="<?php echo e($soc['icon']); ?> text-base"></i>
+                                </a>
+                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+            <?php else: ?>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b <?php echo e($footerTheme['border']); ?>">
+                    <div class="space-y-4 md:col-span-2">
+                        <a href="<?php echo e($homeUrl); ?>" class="flex items-center gap-3">
+                            <?php if(!empty($footerLogo)): ?>
+                                <img src="<?php echo e(asset('storage/' . $footerLogo)); ?>" alt="Logo Footer" class="h-10 w-auto object-contain">
+                            <?php else: ?>
+                                <span class="text-2xl font-black tracking-tight <?php echo e($footerTheme['heading']); ?>"><?php echo e($siteName); ?></span>
+                            <?php endif; ?>
+                        </a>
+                        <p class="text-sm max-w-sm leading-relaxed <?php echo e($footerTheme['muted']); ?>">
+                            <?php echo e($siteDesc); ?>
+
+                        </p>
+                    </div>
+
+                    <div>
+                        <h4 class="<?php echo e($footerTheme['heading']); ?> font-bold uppercase text-xs tracking-wider mb-4">Navegación</h4>
+                        <ul class="space-y-2.5 text-sm">
+                            <?php if(isset($headerMenu)): ?>
+                                <?php $__currentLoopData = array_slice($headerMenu, 0, 5); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $fItem): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                    <li>
+                                        <a href="<?php echo e($fItem['url']); ?>" target="<?php echo e($fItem['target'] ?? '_self'); ?>" class="<?php echo e($footerTheme['link']); ?> transition-colors">
+                                            <?php echo e($fItem['title']); ?>
+
+                                        </a>
+                                    </li>
+                                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                            <?php endif; ?>
+                        </ul>
+                    </div>
+
+                    <div>
+                        <h4 class="<?php echo e($footerTheme['heading']); ?> font-bold uppercase text-xs tracking-wider mb-4">Redes</h4>
+                        <?php if(!empty($footerSocials)): ?>
+                            <div class="flex flex-wrap gap-3">
+                                <?php $__currentLoopData = $footerSocials; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $soc): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                    <a href="<?php echo e($soc['url']); ?>" target="_blank" rel="noopener noreferrer" aria-label="<?php echo e($soc['title']); ?>" class="w-10 h-10 rounded-xl <?php echo e($footerTheme['chip']); ?> flex items-center justify-center transition-colors">
+                                        <i class="<?php echo e($soc['icon']); ?> text-base"></i>
+                                    </a>
+                                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                            </div>
+                        <?php else: ?>
+                            <p class="text-xs <?php echo e($footerTheme['meta']); ?>">Agrega redes sociales en Configuración → Diseño y Contacto.</p>
                         <?php endif; ?>
                     </div>
                 </div>
-            </div>
+            <?php endif; ?>
 
             <!-- Copyright -->
-            <div class="pt-8 flex flex-col sm:flex-row justify-between items-center text-xs text-gray-500 gap-4">
-                <p>© <?php echo e(date('Y')); ?> <?php echo e($globalSettings['site_name'] ?? 'Mi Empresa'); ?>. Todos los derechos reservados.</p>
-                <p>Plataforma impulsada por Inteligencia Artificial.</p>
+            <div class="<?php echo e($footerVariant === 'compact' ? 'pt-6' : 'pt-8'); ?> flex flex-col sm:flex-row justify-between items-center text-xs <?php echo e($footerTheme['meta']); ?> gap-4">
+                <p>© <?php echo e(date('Y')); ?> <?php echo e($siteName); ?>. Todos los derechos reservados.</p>
+                <p>Plataforma impulsada por Inteligencia Artificial <a href="https://webiconica.com" target="_blank" class="text-emerald-500 hover:text-emerald-400">webiconica.com</a>.</p>
             </div>
         </div>
     </footer>

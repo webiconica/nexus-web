@@ -377,6 +377,42 @@
                             </div>
                         </div>
 
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Estilo de Pie de Página (Footer)</label>
+                            <select name="footer_variant" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
+                                <option value="default" <?php echo e(($settings['footer_variant'] ?? 'default') === 'default' ? 'selected' : ''); ?>>
+                                    Clásico 4 Columnas (Logo + Descripción + Menú + Redes)
+                                </option>
+                                <option value="compact" <?php echo e(($settings['footer_variant'] ?? '') === 'compact' ? 'selected' : ''); ?>>
+                                    Compacto (Logo + Menú + Redes en una fila limpia)
+                                </option>
+                                <option value="centered" <?php echo e(($settings['footer_variant'] ?? '') === 'centered' ? 'selected' : ''); ?>>
+                                    Centrado (Logo al centro + Enlaces + Redes debajo)
+                                </option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Color de Fondo del Footer</label>
+                            <select name="footer_bg" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
+                                <option value="dark" <?php echo e(($settings['footer_bg'] ?? 'dark') === 'dark' ? 'selected' : ''); ?>>
+                                    Oscuro Clásico (bg-gray-900 / texto claro)
+                                </option>
+                                <option value="brand_dark" <?php echo e(($settings['footer_bg'] ?? '') === 'brand_dark' ? 'selected' : ''); ?>>
+                                    Color Principal (bg-brandDark / texto claro)
+                                </option>
+                                <option value="brand_light" <?php echo e(($settings['footer_bg'] ?? '') === 'brand_light' ? 'selected' : ''); ?>>
+                                    Color de Acento (bg-brandLight / contraste automático)
+                                </option>
+                                <option value="brand_bg" <?php echo e(($settings['footer_bg'] ?? '') === 'brand_bg' ? 'selected' : ''); ?>>
+                                    Fondo Base del Tema (bg-brandBg / texto oscuro)
+                                </option>
+                                <option value="white" <?php echo e(($settings['footer_bg'] ?? '') === 'white' ? 'selected' : ''); ?>>
+                                    Blanco Limpio (bg-white / texto oscuro)
+                                </option>
+                            </select>
+                        </div>
+
                     </div>
 
                     <!-- PESTAÑA 4: SCRIPTS -->

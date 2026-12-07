@@ -11,8 +11,10 @@ class RoleAndUserSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Crear el Rol Supremo con Spatie
-        $adminRole = Role::firstOrCreate(['name' => 'Super Admin']);
+        // 1. Crear los 3 niveles de rol con Spatie
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin']);
+        Role::firstOrCreate(['name' => 'Admin']);
+        Role::firstOrCreate(['name' => 'User']);
 
         // 2. Crear o actualizar usuario maestro vinculado al Tenant #1
         $adminUser = User::firstOrCreate(
@@ -28,9 +30,9 @@ class RoleAndUserSeeder extends Seeder
             $adminUser->update(['tenant_id' => 1]);
         }
 
-        // 3. Asignar el rol al usuario
+        // 3. Asignar el rol Super Admin al usuario maestro
         if (!$adminUser->hasRole('Super Admin')) {
-            $adminUser->assignRole($adminRole);
+            $adminUser->assignRole($superAdminRole);
         }
     }
 }

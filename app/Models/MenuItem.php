@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\TenantContext;
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
-use App\Traits\BelongsToTenant;
-
 
 class MenuItem extends Model
 {
@@ -50,23 +50,47 @@ class MenuItem extends Model
             ->with(['children'])
             ->get();
 
-        return $items->map(function ($item) {
+        $previewSlug = request()->route('tenantSlug')
+            ?? (request()->is('s/*') ? request()->segment(2) : null);
+
+        $formatUrl = function (?string $rawUrl) use ($previewSlug): string {
+            $url = trim((string) ($rawUrl ?? '#'));
+            if ($url === '' || $url === '#') {
+                return '#';
+            }
+
+            // Si estamos en vista previa /s/{tenantSlug} y la URL es interna (/algo o /#ancla)
+            if ($previewSlug && str_starts_with($url, '/') && !str_starts_with($url, '//') && !str_starts_with($url, "/s/{$previewSlug}")) {
+                $prefix = "/s/{$previewSlug}";
+                if ($url === '/') {
+                    return $prefix;
+                }
+                if (str_starts_with($url, '/#')) {
+                    return $prefix . $url;
+                }
+                return $prefix . $url;
+            }
+
+            return $url;
+        };
+
+        return $items->map(function ($item) use ($formatUrl) {
             return [
-                'id' => $item->id,
-                'title' => $item->title,
-                'url' => $item->url ?? '#',
-                'target' => $item->target ?? '_self',
-                'is_button' => (bool)$item->is_button,
-                'children' => $item->children->map(function ($child) {
+                'id'        => $item->id,
+                'title'     => $item->title,
+                'url'       => $formatUrl($item->url),
+                'target'    => $item->target ?? '_self',
+                'is_button' => (bool) $item->is_button,
+                'children'  => $item->children->map(function ($child) use ($formatUrl) {
                     return [
-                        'id' => $child->id,
-                        'title' => $child->title,
-                        'url' => $child->url ?? '#',
-                        'target' => $child->target ?? '_self',
-                        'is_button' => (bool)$child->is_button,
-                        'children' => []
+                        'id'        => $child->id,
+                        'title'     => $child->title,
+                        'url'       => $formatUrl($child->url),
+                        'target'    => $child->target ?? '_self',
+                        'is_button' => (bool) $child->is_button,
+                        'children'  => [],
                     ];
-                })->toArray()
+                })->toArray(),
             ];
         })->toArray();
     }
@@ -74,14 +98,12 @@ class MenuItem extends Model
     // Limpia la caché al crear, actualizar o borrar
     protected static function booted()
     {
-        static::saved(function () {
+        $clearMenuCache = function () {
             Cache::forget('header_menu_tree');
-            Cache::forget('header_menu_tree_tenant_' . \App\Services\TenantContext::id());
-        });
+            Cache::forget('header_menu_tree_tenant_' . TenantContext::id());
+        };
 
-        static::deleted(function () {
-            Cache::forget('header_menu_tree');
-            Cache::forget('header_menu_tree_tenant_' . \App\Services\TenantContext::id());
-        });
+        static::saved($clearMenuCache);
+        static::deleted($clearMenuCache);
     }
 }
