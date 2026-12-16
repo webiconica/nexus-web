@@ -15,12 +15,30 @@ class ResolveTenant
     {
         TenantContext::clear();
 
-        // 1. Panel administrativo: usa el tenant del usuario autenticado
-        if ($request->is('admin', 'admin/*', 'dashboard', 'profile')) {
-            if (Auth::check() && !empty(Auth::user()->tenant_id)) {
-                $userTenant = Tenant::find(Auth::user()->tenant_id);
-                if ($userTenant) {
-                    TenantContext::set($userTenant);
+        // 1. Panel administrativo: respeta el sitio activo en sesión (si el usuario tiene acceso)
+        if ($request->is('admin', 'admin/*', 'dashboard', 'profile', 'leads/*')) {
+            if (Auth::check()) {
+                $user = Auth::user();
+                $sessionTenantId = (int) $request->session()->get('active_tenant_id', 0);
+                $activeTenant = null;
+
+                if ($sessionTenantId > 0 && $user->canAccessTenant($sessionTenantId)) {
+                    $activeTenant = Tenant::find($sessionTenantId);
+                } elseif ($sessionTenantId > 0) {
+                    // Limpiar si el sitio fue suspendido o se revocó el acceso
+                    $request->session()->forget('active_tenant_id');
+                }
+
+                if (!$activeTenant && !empty($user->tenant_id)) {
+                    $activeTenant = Tenant::find($user->tenant_id);
+                }
+
+                if (!$activeTenant) {
+                    $activeTenant = $user->accessibleTenants()->first();
+                }
+
+                if ($activeTenant) {
+                    TenantContext::set($activeTenant);
                 }
             }
 

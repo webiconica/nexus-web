@@ -32,6 +32,17 @@ use App\Http\Controllers\Api\GoogleAdsFeedController;
 
 use App\Http\Controllers\RobotsController;
 
+use App\Http\Controllers\Admin\TenantSwitchController;
+
+use App\Http\Controllers\Admin\ClientSiteController;
+
+use App\Http\Controllers\Admin\AiWalletController;
+
+use App\Http\Controllers\Admin\BillingController;
+use App\Http\Controllers\Api\StripeWebhookController;
+
+use Illuminate\Support\Facades\Schedule;
+
 // RUTA PÚBLICA PRINCIPAL
 Route::get('/', function () {
     $page = Schema::hasTable('pages')
@@ -40,6 +51,13 @@ Route::get('/', function () {
 
     return view('welcome', compact('page'));
 })->name('home');
+
+Schedule::command('tenants:grant-annual-monthly-credits')->dailyAt('02:00');
+
+// Webhook oficial de Stripe (POST /api/webhooks/stripe — sin CSRF)
+Route::post('/api/webhooks/stripe', [StripeWebhookController::class, 'handle'])
+    ->withoutMiddleware([VerifyCsrfToken::class])
+    ->name('api.webhooks.stripe');
 
 // CAPTURA UNIVERSAL DE LEADS PARA FORMULARIOS / SIMULADOR
 Route::post('/api/capturar-lead', [LeadController::class, 'store']);
@@ -135,6 +153,8 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::post('/ai/generate-module', [AiContentController::class, 'generateModule'])->name('ai.generate-module');
     Route::post('/ai/refine-module', [AiContentController::class, 'refineModule'])->name('ai.refine-module');
     Route::post('/settings/generate-theme', [SettingController::class, 'generateTheme'])->name('settings.generate-theme');
+    Route::post('/settings/generate-description', [SettingController::class, 'generateDescription'])
+    ->name('settings.generate-description');
 
     // Módulo Protagonista: CRM Omnicanal & Embudo
     Route::get('/crm', [CrmController::class, 'index'])->name('crm.index');
@@ -155,8 +175,28 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::middleware(['role:Super Admin'])->group(function () {
         Route::get('/clientes', [TenantController::class, 'index'])->name('tenants.index');
         Route::post('/clientes', [TenantController::class, 'store'])->name('tenants.store');
+        Route::put('/clientes/{tenant}', [TenantController::class, 'update'])->name('tenants.update');
         Route::patch('/clientes/{tenant}/toggle', [TenantController::class, 'toggleStatus'])->name('tenants.toggle');
+        Route::post('/clientes/{tenant}/recargar-ia', [TenantController::class, 'topupAiCredit'])->name('tenants.ai-topup');
+        Route::post('/clientes/{tenant}/reiniciar-ia', [TenantController::class, 'resetAiUsage'])->name('tenants.ai-reset');
+
     });
+
+    // Cambio rápido de sitio activo (disponible para Super Admin y Admin con múltiples sitios)
+    Route::post('/cambiar-sitio/{tenant}', [TenantSwitchController::class, 'switch'])
+        ->name('tenants.switch');
+
+        // Panel "Mis Sitios" y creación de sitios adicionales por el propio cliente
+    Route::get('/mis-sitios', [ClientSiteController::class, 'index'])->name('sites.index');
+    Route::post('/mis-sitios', [ClientSiteController::class, 'store'])->name('sites.store');
+
+    Route::get('/ia-saldo', [AiWalletController::class, 'index'])->name('ai-wallet.index');
+    Route::post('/ia-saldo/comprar/{pack}', [AiWalletController::class, 'checkout'])->name('ai-wallet.checkout');
+
+    // Dentro de Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(...)
+    Route::get('/facturacion', [BillingController::class, 'index'])->name('billing.index');
+    Route::post('/facturacion/suscribir/{plan}', [BillingController::class, 'subscribe'])->name('billing.subscribe');
+    Route::post('/facturacion/portal', [BillingController::class, 'portal'])->name('billing.portal');
 
     // Manual de Uso del CMS
     Route::get('/manual', function () {

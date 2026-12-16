@@ -64,7 +64,7 @@
 
             <!-- Estado vacío -->
             <template x-if="modules.length === 0">
-                <div class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 rounded-3xl p-10 text-center space-y-4">
+                <div class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 rounded-3xl p-8 sm:p-10 text-center space-y-4">
                     <div class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto text-2xl shadow-sm">
                         <i class="fa-solid fa-layer-group"></i>
                     </div>
@@ -94,9 +94,9 @@
             <!-- Tarjetas de Módulos Existentes -->
             <template x-for="(mod, idx) in modules" :key="mod.id">
                 <div class="bg-white rounded-2xl border border-gray-200 shadow-sm hover:border-indigo-300 transition overflow-hidden">
-                    <div class="px-5 py-3.5 bg-gray-50/80 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                    <div class="px-4 sm:px-5 py-3.5 bg-gray-50/80 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-3">
-                            <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center shadow-sm"
+                            <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center shadow-sm shrink-0"
                                   x-text="idx + 1"></span>
                             <div class="flex flex-wrap items-center gap-2">
                                 <input type="text" x-model="mod.title" @input="syncModulesToRaw()"
@@ -197,7 +197,7 @@
 
                     <!-- PANEL B: AJUSTAR DISEÑO ACTUAL CON IA (MANTIENE PROPUESTA) -->
                     <div x-show="mod.showRefine" style="display: none;" class="p-4 bg-purple-50/70 border-b border-purple-100 space-y-3">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h5 class="text-xs font-black uppercase text-purple-950">
                                     <i class="fa-solid fa-wand-magic-sparkles text-purple-600 mr-1"></i> Ajustar este bloque conservando su diseño actual
@@ -270,24 +270,24 @@
              MODAL 1: CONSTRUCTOR DE MÓDULOS (GUIADOS + GENÉRICOS + MÓDULO ABIERTO)
              ===================================================================== -->
         <div x-show="modalOpen" style="display: none;"
-             class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div @click.away="if(!loading && !mediaPickerOpen && !iconPickerOpen) modalOpen = false"
-                 class="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl border border-gray-100 space-y-6 max-h-[92vh] overflow-y-auto">
+             @click.self="if(!loading && !mediaPickerOpen && !iconPickerOpen) modalOpen = false"
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+            <div class="bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full p-4 sm:p-6 md:p-8 shadow-2xl border border-gray-100 space-y-5 sm:space-y-6 max-h-[94dvh] sm:max-h-[92dvh] overflow-y-auto">
 
-                <div class="flex items-center justify-between border-b border-gray-100 pb-4 sticky top-0 bg-white z-10">
-                    <div class="flex items-center gap-3">
-                        <span class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-lg">
+                <div class="flex items-center justify-between gap-3 border-b border-gray-100 pb-3 sm:pb-4 sticky top-0 bg-white z-10">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="hidden sm:flex w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 items-center justify-center text-lg shrink-0">
                             <i class="fa-solid fa-cubes"></i>
                         </span>
-                        <div>
-                            <h3 class="text-lg font-black text-gray-900"
+                        <div class="min-w-0">
+                            <h3 class="text-base sm:text-lg font-black text-gray-900 truncate"
                                 x-text="replaceIndex !== null ? 'Reemplazar Módulo #' + (replaceIndex + 1) : 'Constructor de Módulo con IA'"></h3>
-                            <p class="text-xs text-gray-500">
+                            <p class="text-[11px] sm:text-xs text-gray-500">
                                 Elige un módulo estructurado o usa <strong>Módulo Libre</strong> para explicarle a la IA cualquier diseño que imagines.
                             </p>
                         </div>
                     </div>
-                    <button type="button" @click="modalOpen = false" :disabled="loading" class="text-gray-400 hover:text-gray-700 p-1">
+                    <button type="button" @click="modalOpen = false" :disabled="loading" class="text-gray-400 hover:text-gray-700 p-1 shrink-0">
                         <i class="fa-solid fa-xmark text-xl"></i>
                     </button>
                 </div>
@@ -338,7 +338,7 @@
                     <div x-show="['services', 'corporate_info', 'pricing'].includes(builder.group)"
                          class="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <span class="text-xs font-bold text-slate-700">¿Qué elemento visual prefieres en las tarjetas?</span>
-                        <div class="inline-flex rounded-xl bg-white p-1 border border-slate-200">
+                        <div class="inline-flex flex-wrap rounded-xl bg-white p-1 border border-slate-200 gap-1">
                             <button type="button" @click="builder.fields.visual_style = 'icons'"
                                     :class="builder.fields.visual_style === 'icons' ? 'bg-indigo-600 text-white' : 'text-gray-600'"
                                     class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
@@ -363,7 +363,7 @@
                      ================================================================= -->
 
                 <!-- OPCIÓN ESPECIAL: MÓDULO ABIERTO / EXPLICACIÓN LIBRE DEL USUARIO -->
-                <div x-show="builder.group === 'custom_free'" class="space-y-4 bg-purple-50/60 p-5 rounded-2xl border border-purple-200">
+                <div x-show="builder.group === 'custom_free'" class="space-y-4 bg-purple-50/60 p-4 sm:p-5 rounded-2xl border border-purple-200">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h4 class="text-xs font-black uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
@@ -398,7 +398,7 @@
                 </div>
 
                 <!-- A. HERO -->
-                <div x-show="builder.group === 'hero'" class="space-y-4 bg-indigo-50/40 p-5 rounded-2xl border border-indigo-100">
+                <div x-show="builder.group === 'hero'" class="space-y-4 bg-indigo-50/40 p-4 sm:p-5 rounded-2xl border border-indigo-100">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div class="sm:col-span-3">
                             <label class="block text-xs font-bold uppercase text-indigo-950 mb-1.5">¿Para qué tipo de página es este Hero?</label>
@@ -447,7 +447,7 @@
                     </div>
 
                     <div x-show="builder.variant === 'hero_video'" class="p-3.5 bg-white rounded-xl border border-indigo-200 space-y-2">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <label class="text-xs font-bold uppercase text-indigo-900">
                                 <i class="fa-solid fa-video mr-1"></i> URL del Video de Fondo (.mp4 / .webm)
                             </label>
@@ -460,7 +460,7 @@
                 </div>
 
                 <!-- B. INFORMATIVO / CORPORATIVO -->
-                <div x-show="builder.group === 'corporate_info'" class="space-y-4 bg-emerald-50/40 p-5 rounded-2xl border border-emerald-100">
+                <div x-show="builder.group === 'corporate_info'" class="space-y-4 bg-emerald-50/40 p-4 sm:p-5 rounded-2xl border border-emerald-100">
                     <div>
                         <label class="block text-xs font-bold uppercase text-emerald-950 mb-2">¿Qué deseas mostrar?</label>
                         <div class="flex flex-wrap gap-2.5">
@@ -489,7 +489,7 @@
                 </div>
 
                 <!-- C. PRECIOS -->
-                <div x-show="builder.group === 'pricing'" class="space-y-4 bg-amber-50/50 p-5 rounded-2xl border border-amber-200">
+                <div x-show="builder.group === 'pricing'" class="space-y-4 bg-amber-50/50 p-4 sm:p-5 rounded-2xl border border-amber-200">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Título de Precios</label>
@@ -501,7 +501,7 @@
                         </div>
                     </div>
                     <div class="space-y-2.5">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs font-black uppercase text-amber-950">Lista de Productos / Paquetes</span>
                             <button type="button" @click="addPricingItem()" class="px-3 py-1.5 bg-amber-600 text-white rounded-xl text-xs font-bold">+ Agregar Plan</button>
                         </div>
@@ -526,7 +526,7 @@
 
                 <!-- D. TARJETAS GENÉRICAS / SERVICIOS / PROCESO / FAQ -->
                 <div x-show="['services', 'steps', 'interactive_trust', 'contact'].includes(builder.group)"
-                     class="space-y-4 bg-gray-50 p-5 rounded-2xl border border-gray-200">
+                     class="space-y-4 bg-gray-50 p-4 sm:p-5 rounded-2xl border border-gray-200">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Título Principal de la Sección</label>
@@ -539,7 +539,7 @@
                     </div>
 
                     <div x-show="builder.group !== 'contact'" class="space-y-2.5 pt-2 border-t border-gray-200">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs font-bold uppercase text-gray-700">
                                 Tarjetas / Elementos a mostrar (elige ícono o foto, título, texto y botón)
                             </span>
@@ -600,28 +600,140 @@
                               class="w-full rounded-xl border-amber-300 text-xs bg-white focus:border-amber-600 focus:ring-amber-600"></textarea>
                 </div>
 
-                <!-- 5. SELECTOR DE IMÁGENES GENERALES PARA EL MÓDULO -->
+                <!-- 5. SELECTOR DE IMÁGENES GENERALES PARA EL MÓDULO (EDITABLE) -->
                 <div class="bg-indigo-50/60 p-4 rounded-2xl border border-indigo-100 space-y-3">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <span class="block text-xs font-bold uppercase text-indigo-900">Imágenes de la Biblioteca para este Módulo (Opcional)</span>
-                            <span class="text-[11px] text-indigo-700">Si eliges fotos, la IA usará sus rutas reales dentro del bloque.</span>
+                            <span class="text-[11px] text-indigo-700">Elige fotos o pega una URL y luego indica exactamente dónde colocar cada imagen dentro del módulo.</span>
                         </div>
                         <button type="button" @click="openMediaPicker('image')"
-                                class="px-3 py-1.5 bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                                class="px-3 py-1.5 bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5 shrink-0">
                             <i class="fa-solid fa-images"></i>
-                            <span x-text="builder.selected_images.length > 0 ? 'Imágenes (' + builder.selected_images.length + ')' : 'Elegir Imágenes'"></span>
+                            <span x-text="builder.images.length > 0 ? 'Biblioteca (' + builder.images.length + ')' : 'Elegir de Biblioteca'"></span>
                         </button>
                     </div>
 
-                    <template x-if="builder.selected_images.length > 0">
-                        <div class="flex flex-wrap gap-2.5 pt-1">
-                            <template x-for="(imgUrl, idx) in builder.selected_images" :key="imgUrl">
-                                <div class="relative group w-16 h-16 rounded-xl overflow-hidden border-2 border-indigo-400 shadow-sm bg-white">
-                                    <img :src="imgUrl" class="w-full h-full object-cover">
-                                    <button type="button" @click="builder.selected_images.splice(idx, 1)"
-                                            class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center">
-                                        <i class="fa-solid fa-xmark"></i>
+                    <!-- Agregar URL de imagen manualmente -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <input type="url" x-model="newBuilderImageUrl" placeholder="Pega URL de imagen (https://...)"
+                               @keydown.enter.prevent="addBuilderImage(newBuilderImageUrl, newBuilderImageNote)"
+                               class="sm:col-span-5 rounded-xl border-indigo-200 bg-white text-xs focus:border-indigo-500 focus:ring-indigo-500">
+                        <input type="text" x-model="newBuilderImageNote" placeholder="Dónde ponerla (ej. Columna derecha, Tarjeta 2)"
+                               @keydown.enter.prevent="addBuilderImage(newBuilderImageUrl, newBuilderImageNote)"
+                               class="sm:col-span-5 rounded-xl border-indigo-200 bg-white text-xs focus:border-indigo-500 focus:ring-indigo-500">
+                        <button type="button" @click="addBuilderImage(newBuilderImageUrl, newBuilderImageNote)"
+                                class="sm:col-span-2 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition">
+                            + Agregar
+                        </button>
+                    </div>
+
+                    <!-- Lista editable de imágenes -->
+                    <template x-if="builder.images.length > 0">
+                        <div class="space-y-2 pt-1">
+                            <template x-for="(img, idx) in builder.images" :key="img._uid">
+                                <div class="p-3 bg-white rounded-xl border border-indigo-200 flex flex-col sm:flex-row sm:items-start gap-3 shadow-sm">
+                                    <div class="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
+                                        <div class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border border-indigo-200 bg-gray-50 shrink-0">
+                                            <img :src="img.url" alt="Vista previa" class="w-full h-full object-cover">
+                                            <span class="absolute bottom-0.5 left-0.5 px-1.5 py-0.5 rounded bg-indigo-700/90 text-white text-[9px] font-bold leading-none"
+                                                  x-text="'#' + (idx + 1)"></span>
+                                        </div>
+                                        <button type="button" @click="builder.images.splice(idx, 1)"
+                                                class="sm:hidden inline-flex items-center gap-1 text-red-600 bg-red-50 px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
+                                            <i class="fa-solid fa-trash-can"></i> Quitar
+                                        </button>
+                                    </div>
+
+                                    <div class="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-12 gap-2">
+                                        <div class="md:col-span-6">
+                                            <label class="block text-[10px] font-bold uppercase text-indigo-900 mb-1">
+                                                Ubicación / Instrucción en el módulo
+                                            </label>
+                                            <input type="text" x-model="img.note"
+                                                   placeholder="Ej. Fondo del Hero, Tarjeta #1, Columna izquierda..."
+                                                   class="w-full rounded-lg border-gray-300 text-xs focus:border-indigo-500 focus:ring-indigo-500">
+                                        </div>
+                                        <div class="md:col-span-6">
+                                            <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                                                URL de la imagen
+                                            </label>
+                                            <input type="url" x-model="img.url"
+                                                   placeholder="https://..."
+                                                   class="w-full rounded-lg border-gray-300 text-xs font-mono text-gray-600 focus:border-indigo-500 focus:ring-indigo-500">
+                                        </div>
+                                    </div>
+
+                                    <button type="button" @click="builder.images.splice(idx, 1)"
+                                            class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition shrink-0 sm:mt-5"
+                                            title="Quitar imagen">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- 6. VIDEOS DE YOUTUBE PARA ESTE MÓDULO (EDITABLE) -->
+                <div class="bg-rose-50/50 p-4 rounded-2xl border border-rose-200/80 space-y-3">
+                    <div>
+                        <span class="block text-xs font-bold uppercase text-rose-950">
+                            <i class="fa-brands fa-youtube text-red-600 mr-1"></i> Videos de YouTube para este Módulo (Opcional)
+                        </span>
+                        <span class="text-[11px] text-rose-800/80">Agrega enlaces de YouTube y especifica su título o dónde integrarlos dentro del bloque.</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <input type="url" x-model="newBuilderVideoUrl" placeholder="https://www.youtube.com/watch?v=..."
+                               @keydown.enter.prevent="addBuilderVideo()"
+                               class="sm:col-span-5 rounded-xl border-rose-200 bg-white text-xs focus:border-rose-500 focus:ring-rose-500">
+                        <input type="text" x-model="newBuilderVideoTitle" placeholder="Título o dónde colocarlo (ej. Derecha del bloque)"
+                               @keydown.enter.prevent="addBuilderVideo()"
+                               class="sm:col-span-5 rounded-xl border-rose-200 bg-white text-xs focus:border-rose-500 focus:ring-rose-500">
+                        <button type="button" @click="addBuilderVideo()"
+                                class="sm:col-span-2 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition">
+                            + Agregar
+                        </button>
+                    </div>
+
+                    <template x-if="builder.videos.length > 0">
+                        <div class="space-y-2 pt-1">
+                            <template x-for="(vid, idx) in builder.videos" :key="vid._uid">
+                                <div class="p-3 bg-white rounded-xl border border-rose-200 flex flex-col sm:flex-row sm:items-start gap-3 shadow-sm">
+                                    <div class="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
+                                        <div class="w-10 h-10 rounded-xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 sm:mt-4">
+                                            <i class="fa-brands fa-youtube text-lg"></i>
+                                        </div>
+                                        <button type="button" @click="builder.videos.splice(idx, 1)"
+                                                class="sm:hidden inline-flex items-center gap-1 text-red-600 bg-red-50 px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
+                                            <i class="fa-solid fa-trash-can"></i> Quitar
+                                        </button>
+                                    </div>
+
+                                    <div class="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-12 gap-2">
+                                        <div class="md:col-span-6">
+                                            <label class="block text-[10px] font-bold uppercase text-rose-900 mb-1">
+                                                Título / Ubicación en el módulo
+                                            </label>
+                                            <input type="text" x-model="vid.title"
+                                                   placeholder="Ej. Video principal, Testimonio #1..."
+                                                   class="w-full rounded-lg border-gray-300 text-xs focus:border-rose-500 focus:ring-rose-500">
+                                        </div>
+                                        <div class="md:col-span-6">
+                                            <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                                                URL del video (YouTube)
+                                            </label>
+                                            <input type="url" x-model="vid.url"
+                                                   placeholder="https://www.youtube.com/watch?v=..."
+                                                   class="w-full rounded-lg border-gray-300 text-xs font-mono text-gray-600 focus:border-rose-500 focus:ring-rose-500">
+                                        </div>
+                                    </div>
+
+                                    <button type="button" @click="builder.videos.splice(idx, 1)"
+                                            class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition shrink-0 sm:mt-5"
+                                            title="Quitar video">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
                                     </button>
                                 </div>
                             </template>
@@ -633,7 +745,7 @@
                     <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
                 </template>
 
-                <div class="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                <div class="flex flex-wrap justify-end gap-3 pt-2 border-t border-gray-100">
                     <button type="button" @click="modalOpen = false" :disabled="loading"
                             class="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition">
                         Cancelar
@@ -652,31 +764,32 @@
              MODAL 2: SELECTOR VISUAL DE ÍCONOS FONTAWESOME
              ===================================================================== -->
         <div x-show="iconPickerOpen" style="display: none;"
-             class="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div @click.away="iconPickerOpen = false"
-                 class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-gray-200 space-y-4">
+             @click.self.stop="iconPickerOpen = false"
+             class="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+            <div @click.stop
+                 class="bg-white rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[90dvh] flex flex-col p-4 sm:p-6 shadow-2xl border border-gray-200 space-y-4">
                 <div class="flex items-center justify-between border-b border-gray-100 pb-3">
                     <div>
                         <h4 class="text-sm font-black uppercase text-gray-900">Elegir Ícono FontAwesome</h4>
                         <p class="text-xs text-gray-500">Haz clic en un ícono de la galería o escribe su clase manualmente.</p>
                     </div>
-                    <button type="button" @click="iconPickerOpen = false" class="text-gray-400 hover:text-gray-700">
+                    <button type="button" @click.stop="iconPickerOpen = false" class="text-gray-400 hover:text-gray-700">
                         <i class="fa-solid fa-xmark text-lg"></i>
                     </button>
                 </div>
 
-                <div class="flex gap-2">
+                <div class="flex flex-col sm:flex-row gap-2">
                     <input type="text" x-model="customIconInput" placeholder="Ej: fa-solid fa-dog"
                            class="flex-1 rounded-xl border-gray-300 text-xs font-mono">
-                    <button type="button" @click="applyPickedIcon(customIconInput)"
+                    <button type="button" @click.stop="applyPickedIcon(customIconInput)"
                             class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl">
                         Usar este código
                     </button>
                 </div>
 
-                <div class="grid grid-cols-6 sm:grid-cols-8 gap-2 max-h-72 overflow-y-auto p-1">
+                <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2 overflow-y-auto p-1">
                     <template x-for="icClass in iconCatalog" :key="icClass">
-                        <button type="button" @click="applyPickedIcon(icClass)"
+                        <button type="button" @click.stop="applyPickedIcon(icClass)"
                                 class="p-3 rounded-xl border border-gray-200 hover:border-indigo-600 hover:bg-indigo-50 flex flex-col items-center gap-1.5 transition group">
                             <i :class="icClass" class="text-lg text-gray-700 group-hover:text-indigo-600"></i>
                             <span class="text-[9px] text-gray-400 truncate w-full text-center" x-text="icClass.replace('fa-solid fa-', '').replace('fa-brands fa-', '')"></span>
@@ -690,30 +803,41 @@
              MODAL 3: SELECTOR DE BIBLIOTECA MULTIMEDIA
              ===================================================================== -->
         <div x-show="mediaPickerOpen" style="display: none;"
-             class="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div @click.away="mediaPickerOpen = false"
-                 class="bg-white rounded-3xl max-w-4xl w-full h-[75vh] flex flex-col overflow-hidden shadow-2xl border border-gray-200">
-                <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50">
-                    <h4 class="text-sm font-black uppercase tracking-wider text-gray-900">
-                        <i class="fa-solid fa-photo-film text-indigo-600 mr-1.5"></i> Seleccionar de la Biblioteca
-                    </h4>
-                    <button type="button" @click="mediaPickerOpen = false"
-                            class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl">
-                        Listo
+             @click.self.stop="mediaPickerOpen = false"
+             class="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+            <div @click.stop
+                 class="bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full h-[86dvh] sm:h-[78dvh] flex flex-col overflow-hidden shadow-2xl border border-gray-200">
+                <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 bg-gray-50 shrink-0">
+                    <div>
+                        <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900">
+                            <i class="fa-solid fa-photo-film text-indigo-600 mr-1.5"></i> Seleccionar de la Biblioteca
+                        </h4>
+                        <p x-show="mediaPickerType === 'image'" class="text-[11px] text-gray-500">
+                            Al dar Listo podrás escribir en qué parte del módulo colocar cada imagen.
+                        </p>
+                    </div>
+                    <button type="button" @click.stop="mediaPickerOpen = false"
+                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition">
+                        Listo <span x-show="mediaPickerType === 'image'" x-text="'(' + builder.images.length + ')'"></span>
                     </button>
                 </div>
 
-                <div class="flex-1 overflow-y-auto p-6 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
+                <div class="flex-1 overflow-y-auto p-3 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
                     <template x-for="mItem in filteredMediaItems()" :key="mItem.url">
-                        <div @click="pickMediaItem(mItem.url)"
-                             class="cursor-pointer bg-white rounded-2xl border border-gray-200 hover:border-indigo-600 overflow-hidden shadow-sm transition relative flex flex-col justify-between">
-                            <div class="aspect-square bg-gray-100 flex items-center justify-center overflow-hidden">
+                        <div @click.stop="pickMediaItem(mItem.url)"
+                             :class="mediaPickerType === 'image' && isBuilderImageSelected(mItem.url) ? 'ring-4 ring-indigo-600 border-indigo-600' : 'border-gray-200 hover:border-indigo-600'"
+                             class="cursor-pointer bg-white rounded-2xl border overflow-hidden shadow-sm transition relative flex flex-col justify-between">
+                            <div class="aspect-square bg-gray-100 flex items-center justify-center overflow-hidden relative">
                                 <template x-if="mItem.is_image">
                                     <img :src="mItem.url" class="w-full h-full object-cover">
                                 </template>
                                 <template x-if="!mItem.is_image">
                                     <i class="fa-solid fa-film text-3xl text-indigo-600"></i>
                                 </template>
+                                <div x-show="mediaPickerType === 'image' && isBuilderImageSelected(mItem.url)"
+                                     class="absolute top-2 right-2 w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs shadow-md">
+                                    <i class="fa-solid fa-check"></i>
+                                </div>
                             </div>
                             <div class="p-2 text-center border-t border-gray-50">
                                 <p class="text-[10px] text-gray-600 truncate font-semibold" x-text="mItem.name"></p>
@@ -737,6 +861,11 @@
             loading: false,
             errorMsg: '',
             replaceIndex: null,
+
+            newBuilderImageUrl: '',
+            newBuilderImageNote: '',
+            newBuilderVideoUrl: '',
+            newBuilderVideoTitle: '',
 
             mediaPickerOpen: false,
             mediaPickerType: 'image',
@@ -814,7 +943,8 @@
                 group: 'services',
                 variant: 'cards_centered_clean',
                 model: defaultModel,
-                selected_images: [],
+                images: [],
+                videos: [],
                 media_video_url: '',
                 fields: {
                     page_context: 'home',
@@ -844,6 +974,10 @@
                     { title: '', desc: '', cta: 'Ver más', icon: 'fa-solid fa-bone', image: '' },
                     { title: '', desc: '', cta: 'Ver más', icon: 'fa-solid fa-shield-dog', image: '' },
                 ]
+            },
+
+            makeUid(prefix) {
+                return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
             },
 
             init() {
@@ -1167,6 +1301,36 @@
                 this.modalOpen = true;
             },
 
+            isBuilderImageSelected(url) {
+                return this.builder.images.some(i => (i.url || '').trim() === url);
+            },
+
+            addBuilderImage(url, note) {
+                const clean = (url || '').trim();
+                if (!clean) return;
+                if (!this.builder.images.some(i => (i.url || '').trim() === clean)) {
+                    this.builder.images.push({
+                        _uid: this.makeUid('mimg'),
+                        url: clean,
+                        note: (note || '').trim()
+                    });
+                }
+                this.newBuilderImageUrl = '';
+                this.newBuilderImageNote = '';
+            },
+
+            addBuilderVideo() {
+                const clean = (this.newBuilderVideoUrl || '').trim();
+                if (!clean) return;
+                this.builder.videos.push({
+                    _uid: this.makeUid('mvid'),
+                    url: clean,
+                    title: (this.newBuilderVideoTitle || '').trim()
+                });
+                this.newBuilderVideoUrl = '';
+                this.newBuilderVideoTitle = '';
+            },
+
             async openMediaPicker(type, targetIdx = null, subIdx = null) {
                 this.mediaPickerType = type;
                 this.mediaTargetIndex = targetIdx;
@@ -1221,11 +1385,11 @@
                     this.syncModulesToRaw();
                     this.mediaPickerOpen = false;
                 } else {
-                    const idx = this.builder.selected_images.indexOf(url);
+                    const idx = this.builder.images.findIndex(i => (i.url || '').trim() === url);
                     if (idx > -1) {
-                        this.builder.selected_images.splice(idx, 1);
+                        this.builder.images.splice(idx, 1);
                     } else {
-                        this.builder.selected_images.push(url);
+                        this.addBuilderImage(url, '');
                     }
                 }
             },
@@ -1263,6 +1427,14 @@
                     itemsPayload = this.builder.genericItems.filter(i => i.title.trim() !== '');
                 }
 
+                const validImages = this.builder.images
+                    .map(i => ({ url: (i.url || '').trim(), note: (i.note || '').trim() }))
+                    .filter(i => i.url !== '');
+
+                const validVideos = this.builder.videos
+                    .map(v => ({ url: (v.url || '').trim(), title: (v.title || '').trim() }))
+                    .filter(v => v.url !== '');
+
                 try {
                     const res = await fetch("{{ route('admin.ai.generate-module') }}", {
                         method: 'POST',
@@ -1277,7 +1449,9 @@
                             model: this.builder.model,
                             page_title: pageTitle,
                             previous_bg: prevBg,
-                            selected_images: this.builder.selected_images,
+                            selected_images: validImages.map(i => i.url),
+                            selected_images_meta: validImages,
+                            selected_videos: validVideos,
                             media_video_url: this.builder.media_video_url,
                             fields: this.builder.fields,
                             items: itemsPayload,

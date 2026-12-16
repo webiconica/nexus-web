@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Tenant extends Model
 {
@@ -30,6 +31,20 @@ class Tenant extends Model
         'whatsapp_business_account_id',
         'whatsapp_access_token',
         'whatsapp_verify_token',
+        'ai_credit_limit_mxn',
+        'ai_allow_byok',
+        'ai_included_balance_mxn',
+        'ai_topup_balance_mxn',
+        'ai_unlimited',
+        'ai_trial_used',
+        'ai_cycle_renews_at',
+        'stripe_customer_id',
+        'stripe_subscription_id',
+        'billing_cycle',
+        'subscription_status',
+        'trial_ends_at',
+        'subscription_ends_at',
+        'annual_bonus_granted',
     ];
 
     protected $casts = [
@@ -40,7 +55,32 @@ class Tenant extends Model
         'is_active'             => 'boolean',
         'meta_capi_token'       => 'encrypted',
         'whatsapp_access_token' => 'encrypted',
+        'ai_credit_limit_mxn' => 'float',
+        'ai_allow_byok'       => 'boolean',
+        'ai_included_balance_mxn' => 'float',
+        'ai_topup_balance_mxn'    => 'float',
+        'ai_unlimited'            => 'boolean',
+        'ai_trial_used'           => 'boolean',
+        'ai_cycle_renews_at'      => 'datetime',
+        'trial_ends_at'        => 'datetime',
+        'subscription_ends_at' => 'datetime',
+        'annual_bonus_granted' => 'boolean',
     ];
+
+    public function aiTotalBalanceMxn(): float
+    {
+        return round(
+            (float) ($this->ai_included_balance_mxn ?? 0) + (float) ($this->ai_topup_balance_mxn ?? 0),
+            4
+        );
+    }
+
+    public function users(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'tenant_user')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
 
     protected static function booted(): void
     {

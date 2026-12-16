@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\AiInsufficientBalanceException;
 use App\Http\Controllers\Controller;
 use App\Models\AiUsageLog;
 use App\Models\Lead;
@@ -11,11 +12,13 @@ use App\Models\Post;
 use App\Models\Setting;
 use App\Models\Tenant;
 use App\Services\GeminiService;
+use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class WidgetController extends Controller
 {
@@ -355,7 +358,7 @@ JS;
 
     /**
      * Endpoint POST /api/v1/widget/chat
-     * Responde con IA, unifica el lead por teléfono/correo y conserva GCLID/GBRAID/WBRAID y Meta IDs.
+     * Responde con IA descontando de la billetera del Tenant, unifica el lead y conserva atribución.
      */
     public function chat(Request $request, GeminiService $gemini): JsonResponse
     {
@@ -368,52 +371,86 @@ JS;
             return response()->json(['reply' => 'Asistente no autorizado.'], 401);
         }
 
+        // CRÍTICO: Fijar el TenantContext antes de consultar Settings o invocar GeminiService/AiWalletService
+        TenantContext::set($tenant);
+
         $validated = $request->validate([
             'message'  => 'required|string|max:1500',
             'history'  => 'nullable|array|max:12',
             'tracking' => 'nullable|array',
         ]);
 
-        // Verificar límite mensual de conversaciones IA del Tenant
-        $monthlyUsed = AiUsageLog::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenant->id)
-            ->where('module', 'chatbot')
-            ->where('created_at', '>=', now()->startOfMonth())
-            ->count();
-
-        if ($tenant->monthly_chat_limit > 0 && $monthlyUsed >= $tenant->monthly_chat_limit) {
-            return response()->json([
-                'reply' => 'Por el momento nuestro asistente automático alcanzó su límite mensual. Por favor déjanos tu teléfono o escríbenos directamente.',
-            ]);
-        }
-
         $settings = Setting::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenant->id)
             ->pluck('value', 'key')
             ->toArray();
 
+        // Respetar si el cliente desactivó explícitamente la IA o el Chatbot
+        if (($settings['ai_enabled'] ?? '1') === '0' || ($settings['chatbot_enabled'] ?? '1') === '0') {
+            return response()->json([
+                'reply' => 'El asistente virtual se encuentra temporalmente desactivado. Contáctanos directamente para atenderte.',
+            ]);
+        }
+
+        // Tope opcional adicional por número de mensajes (si el tenant tiene configurado monthly_chat_limit > 0)
+        if (($tenant->monthly_chat_limit ?? 0) > 0) {
+            $monthlyUsed = AiUsageLog::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenant->id)
+                ->where('module', 'chatbot')
+                ->where('created_at', '>=', now()->startOfMonth())
+                ->count();
+
+            if ($monthlyUsed >= $tenant->monthly_chat_limit) {
+                return response()->json([
+                    'reply' => 'Por el momento nuestro asistente automático alcanzó su límite mensual. Por favor déjanos tu teléfono o escríbenos directamente.',
+                ]);
+            }
+        }
+
         $botContext = $settings['chatbot_context'] ?? "Eres el asistente comercial de {$tenant->name}. Sé amable, breve y persuasivo.";
-        $model      = $settings['chatbot_model'] ?? 'gemini-2.5-flash-lite';
+        $model      = !empty($settings['chatbot_model'])
+            ? $settings['chatbot_model']
+            : (!empty($settings['ai_default_model']) ? $settings['ai_default_model'] : 'gemini-3.5-flash-lite');
 
         // Conocimiento dinámico del negocio cacheado por Tenant
-        $siteKnowledge = Cache::remember("widget_knowledge_tenant_{$tenant->id}", 600, function () use ($tenant) {
-            $pages = Page::withoutGlobalScope('tenant')
-                ->where('tenant_id', $tenant->id)
-                ->where('is_published', true)
-                ->get(['title', 'slug', 'meta_description'])
-                ->map(fn ($p) => "- Página: {$p->title} (/{$p->slug}): {$p->meta_description}")
-                ->implode("\n");
+        $siteKnowledge = Cache::remember("widget_knowledge_tenant_{$tenant->id}_v2", 600, function () use ($tenant) {
+            $parts = [];
 
-            $posts = Post::withoutGlobalScope('tenant')
-                ->where('tenant_id', $tenant->id)
-                ->where('is_published', true)
-                ->latest()
-                ->take(5)
-                ->get(['title', 'excerpt'])
-                ->map(fn ($p) => "- Artículo: {$p->title}: {$p->excerpt}")
-                ->implode("\n");
+            if (Schema::hasTable('pages')) {
+                $pageQuery = Page::withoutGlobalScope('tenant')->where('tenant_id', $tenant->id);
+                if (Schema::hasColumn('pages', 'is_published')) {
+                    $pageQuery->where('is_published', true);
+                } elseif (Schema::hasColumn('pages', 'status')) {
+                    $pageQuery->where('status', 'published');
+                }
 
-            return trim($pages . "\n" . $posts);
+                $pages = $pageQuery->limit(15)->get(['title', 'slug', 'meta_description'])
+                    ->map(fn ($p) => "- Página: {$p->title} (/{$p->slug}): {$p->meta_description}")
+                    ->implode("\n");
+
+                if ($pages !== '') {
+                    $parts[] = $pages;
+                }
+            }
+
+            if (Schema::hasTable('posts')) {
+                $postQuery = Post::withoutGlobalScope('tenant')->where('tenant_id', $tenant->id);
+                if (Schema::hasColumn('posts', 'status')) {
+                    $postQuery->where('status', 'published');
+                } elseif (Schema::hasColumn('posts', 'is_published')) {
+                    $postQuery->where('is_published', true);
+                }
+
+                $posts = $postQuery->latest()->take(5)->get(['title', 'excerpt'])
+                    ->map(fn ($p) => "- Artículo: {$p->title}: {$p->excerpt}")
+                    ->implode("\n");
+
+                if ($posts !== '') {
+                    $parts[] = $posts;
+                }
+            }
+
+            return trim(implode("\n", $parts));
         });
 
         $historyText = collect($validated['history'] ?? [])
@@ -453,7 +490,19 @@ EOT;
         ];
 
         try {
-            $ai = $gemini->generate($prompt, 'chatbot', $model, $schema);
+            $ai = $gemini->generate($prompt, 'chatbot', $model, $schema, 0.5);
+        } catch (AiInsufficientBalanceException $e) {
+            // Corte limpio cuando el cliente agota su billetera IA (sin error 500 ni saturar logs)
+            $waUrl = $this->resolvePrimaryWhatsappUrl($settings);
+            $fallbackReply = $waUrl
+                ? "Por el momento nuestro asistente automático no está disponible. Escríbenos directo por WhatsApp y un asesor te atenderá de inmediato: {$waUrl}"
+                : 'Por el momento nuestro asistente automático no está disponible. Por favor contáctanos a través del formulario del sitio para atenderte personalmente.';
+
+            return response()->json([
+                'reply'         => $fallbackReply,
+                'lead_captured' => false,
+                'wallet_empty'  => true,
+            ]);
         } catch (\Throwable $e) {
             Log::error("Widget Chat Error (Tenant {$tenant->id}): " . $e->getMessage());
             return response()->json([
@@ -553,5 +602,34 @@ EOT;
             'email'         => $leadEmail,
             'phone'         => $leadPhone,
         ]);
+    }
+
+    /**
+     * Obtiene el enlace de WhatsApp principal del tenant para el fallback si se agota el saldo IA.
+     */
+    protected function resolvePrimaryWhatsappUrl(array $settings): ?string
+    {
+        if (!empty($settings['contact_directory_json'])) {
+            $dir = json_decode($settings['contact_directory_json'], true);
+            if (!empty($dir['phones']) && is_array($dir['phones'])) {
+                foreach ($dir['phones'] as $ph) {
+                    if (!empty($ph['number']) && !empty($ph['is_whatsapp'])) {
+                        $clean = preg_replace('/[^0-9]/', '', $ph['number']);
+                        if ($clean !== '') {
+                            return "https://wa.me/{$clean}";
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!empty($settings['whatsapp_number'])) {
+            $clean = preg_replace('/[^0-9]/', '', $settings['whatsapp_number']);
+            if ($clean !== '') {
+                return "https://wa.me/{$clean}";
+            }
+        }
+
+        return null;
     }
 }

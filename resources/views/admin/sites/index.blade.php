@@ -1,0 +1,181 @@
+<x-app-layout>
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-black text-slate-900">Mis Sitios Web</h1>
+                <p class="text-sm text-slate-500 mt-1">
+                    Administra todos los sitios vinculados a tu cuenta y cambia entre ellos sin cerrar sesión.
+                </p>
+            </div>
+
+            <div class="px-4 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm text-right shrink-0">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Cupo de tu cuenta</span>
+                @if($maxSites === null)
+                    <span class="text-sm font-black text-indigo-600">
+                        {{ $sites->count() }} sitios · Ilimitado
+                    </span>
+                @else
+                    <span class="text-sm font-black {{ $canCreate ? 'text-slate-900' : 'text-amber-600' }}">
+                        {{ $sites->count() }} de {{ $maxSites }} sitios usados
+                    </span>
+                @endif
+            </div>
+        </div>
+
+        @if(session('success'))
+            <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium">
+                {{ session('success') }}
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm font-medium">
+                {{ session('error') }}
+            </div>
+        @endif
+        @if($errors->any())
+            <div class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm">
+                <ul class="list-disc list-inside space-y-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <!-- Formulario para crear un nuevo sitio -->
+        @if($canCreate)
+            <form method="POST" action="{{ route('admin.sites.store') }}" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                @csrf
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Crear Nuevo Sitio Web</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Nacerá con su propia portada, menú, biblioteca multimedia, CRM y URL de vista previa lista para usar.
+                        </p>
+                    </div>
+                    @if($remainingSlots !== null)
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 shrink-0">
+                            Te quedan {{ $remainingSlots }} disponible(s)
+                        </span>
+                    @endif
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del negocio o proyecto *</label>
+                        <input type="text" name="name" value="{{ old('name') }}" required
+                               placeholder="Ej. Consultorio Dental Norte"
+                               class="w-full rounded-xl border-slate-300 text-sm">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Dominio propio (opcional)</label>
+                        <input type="text" name="custom_domain" value="{{ old('custom_domain') }}"
+                               placeholder="Ej. dentalnorte.com"
+                               class="w-full rounded-xl border-slate-300 text-sm font-mono">
+                        <span class="text-[11px] text-slate-400">
+                            Si aún no tienes dominio, déjalo vacío y usa tu enlace de vista previa automático.
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+                    <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                        <input type="hidden" name="crm_only_mode" value="0">
+                        <input type="checkbox" name="crm_only_mode" value="1" {{ old('crm_only_mode') == '1' ? 'checked' : '' }} class="rounded text-indigo-600">
+                        Crear solo como «Chat + CRM» (sin páginas ni blog)
+                    </label>
+
+                    <button type="submit"
+                            class="px-6 py-2.5 rounded-xl bg-brandDark hover:bg-brandLight text-white font-bold text-xs shadow-sm transition shrink-0">
+                        <i class="fas fa-plus mr-1.5"></i> Crear Sitio y Comenzar a Editar
+                    </button>
+                </div>
+            </form>
+        @else
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <i class="fas fa-lock text-amber-600 mt-1"></i>
+                    <div>
+                        <h2 class="text-sm font-bold text-amber-900">Límite de sitios alcanzado ({{ $sites->count() }}/{{ $maxSites }})</h2>
+                        <p class="text-xs text-amber-800 mt-0.5">
+                            Tu cuenta actual incluye hasta {{ $maxSites }} sitio(s). Si necesitas lanzar otro negocio o landing page en esta misma cuenta, solicita ampliar tu cupo.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        <!-- Tarjetas de sitios vinculados -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            @foreach($sites as $site)
+                @php
+                    $isCurrent = $currentTenant && $currentTenant->id === $site->id;
+                    $siteUrl = !empty($site->custom_domain)
+                        ? 'https://' . $site->custom_domain
+                        : ($site->id === 1 ? url('/') : route('tenant.preview.home', $site->slug));
+                @endphp
+
+                <div class="bg-white rounded-2xl border {{ $isCurrent ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200' }} p-5 shadow-sm flex flex-col justify-between gap-4">
+                    <div class="space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-black text-slate-900 truncate">{{ $site->name }}</h3>
+                                <p class="text-[11px] font-mono text-slate-400 truncate">
+                                    {{ $site->custom_domain ?: '/s/' . $site->slug }}
+                                </p>
+                            </div>
+
+                            @if($isCurrent)
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 shrink-0">
+                                    Activo
+                                </span>
+                            @endif
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
+                                Plan {{ $site->plan }}
+                            </span>
+                            @if($site->crm_only_mode)
+                                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                    Solo Chat + CRM
+                                </span>
+                            @else
+                                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                                    Sitio Web + CRM
+                                </span>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        @unless($site->crm_only_mode)
+                            <a href="{{ $siteUrl }}" target="_blank"
+                               class="text-xs font-semibold text-indigo-600 hover:text-brandDark inline-flex items-center gap-1">
+                                <i class="fas fa-external-link-alt text-[10px]"></i> Ver sitio
+                            </a>
+                        @else
+                            <span class="text-[11px] text-slate-400">Sin web pública</span>
+                        @endunless
+
+                        @if($isCurrent)
+                            <a href="{{ route('admin.settings.index') }}"
+                               class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
+                                Configurar
+                            </a>
+                        @else
+                            <form method="POST" action="{{ route('admin.tenants.switch', $site) }}">
+                                @csrf
+                                <button type="submit"
+                                        class="px-3.5 py-1.5 rounded-xl bg-brandDark hover:bg-brandLight text-white text-xs font-bold transition">
+                                    Administrar
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+</x-app-layout>

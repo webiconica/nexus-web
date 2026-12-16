@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AiUsageLog;
+use App\Models\MenuItem;
 use App\Models\Setting;
 use App\Services\GeminiService;
 use App\Services\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class SettingController extends Controller
@@ -22,7 +25,17 @@ class SettingController extends Controller
         $aiModels = GeminiService::availableModels();
         $aiSummary = GeminiService::getUsageSummary();
 
-        return view('admin.settings.index', compact('settings', 'aiModels', 'aiSummary'));
+        // Menú real del sitio para alimentar el Previsualizador en Vivo
+        $previewMenu = [];
+        if (class_exists(MenuItem::class) && Schema::hasTable('menu_items')) {
+            try {
+                $previewMenu = MenuItem::getTree('header');
+            } catch (\Throwable $e) {
+                $previewMenu = [];
+            }
+        }
+
+        return view('admin.settings.index', compact('settings', 'aiModels', 'aiSummary', 'previewMenu'));
     }
 
     /**
@@ -30,15 +43,37 @@ class SettingController extends Controller
      */
     public function update(Request $request)
     {
+        $tenant = TenantContext::current();
         $tenantId = TenantContext::id();
-        $data = $request->except(['_token', '_method']);
+        $isSuperAdmin = Auth::check() && Auth::user()->hasRole('Super Admin');
 
-        // 1. Switches booleanos (se procesan una sola vez y se sacan de $data)
-        $booleanKeys = ['ai_enabled', 'chatbot_enabled'];
+        $activeTab = $request->input('_active_tab', 'generales');
+        $data = $request->except(['_token', '_method', '_active_tab']);
+
+        // Proteger campos críticos frente a usuarios que no son Super Admin
+        if (!$isSuperAdmin) {
+            unset($data['ai_usd_to_mxn']);
+
+            if ($tenant && !$tenant->ai_allow_byok) {
+                unset($data['gemini_api_key']);
+            }
+        }
+
+        // 1. Switches booleanos (usa boolean() para soportar hidden value="0" + checkbox value="1")
+        $booleanKeys = [
+            'ai_enabled',
+            'chatbot_enabled',
+            'header_sticky',
+            'header_show_cta',
+            'header_topbar_enabled',
+            'footer_show_socials',
+            'footer_show_contact',
+        ];
+
         foreach ($booleanKeys as $boolKey) {
             Setting::updateOrCreate(
                 ['tenant_id' => $tenantId, 'key' => $boolKey],
-                ['value' => $request->has($boolKey) ? '1' : '0', 'type' => 'text']
+                ['value' => $request->boolean($boolKey) ? '1' : '0', 'type' => 'text']
             );
             unset($data[$boolKey]);
         }
@@ -76,7 +111,10 @@ class SettingController extends Controller
         Cache::forget('global_settings');
         Cache::forget("global_settings_tenant_{$tenantId}");
 
-        return redirect()->back()->with('success', '¡Configuración global actualizada correctamente!');
+        return redirect()
+            ->back()
+            ->with('success', '¡Configuración global actualizada correctamente!')
+            ->with('active_tab', $activeTab);
     }
 
     public function testAiConnection(Request $request, GeminiService $gemini)
@@ -87,10 +125,25 @@ class SettingController extends Controller
 
     public function resetAiUsage()
     {
-        // Usar delete() en lugar de truncate() para respetar el filtro tenant_id de BelongsToTenant
-        AiUsageLog::query()->delete();
+        $isSuperAdmin = Auth::check() && Auth::user()->hasRole('Super Admin');
+        $hasOwnKey = trim((string) Setting::where('key', 'gemini_api_key')->value('value')) !== '';
 
-        return back()->with('success', 'El historial de consumo de IA de este sitio ha sido reiniciado a $0.00 MXN.');
+        if (!$isSuperAdmin && !$hasOwnKey) {
+            return back()
+                ->with('error', 'Solo el administrador de la plataforma puede reiniciar el saldo incluido.')
+                ->with('active_tab', 'ia');
+        }
+
+        // Usar delete() en lugar de truncate() para respetar el filtro tenant_id de BelongsToTenant
+        $query = AiUsageLog::query();
+        if (!$isSuperAdmin) {
+            $query->where('key_source', 'byok');
+        }
+        $query->delete();
+
+        return back()
+            ->with('success', 'El historial de consumo de IA de este sitio ha sido reiniciado a $0.00 MXN.')
+            ->with('active_tab', 'ia');
     }
 
     /**
@@ -107,13 +160,10 @@ class SettingController extends Controller
             ], 422);
         }
 
-        // Lectura estricta desde la BD del tenant activo (sin depender del .env)
-        $apiKey = Setting::where('key', 'gemini_api_key')->value('value');
-
-        if (empty(trim((string) $apiKey))) {
+        if (!$gemini->isEnabled()) {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Falta la API Key de Gemini. Ve a la pestaña Motor IA & Chatbot y guarda los cambios antes de usar el botón mágico.',
+                'message' => 'El motor de IA está desactivado o no hay una API Key disponible.',
             ], 400);
         }
 
@@ -165,8 +215,96 @@ EOT;
         } catch (\Exception $e) {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Error de IA: ' . $e->getMessage(),
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Redacta o ajusta la descripción principal del sitio web con IA.
+     */
+    public function generateDescription(Request $request, GeminiService $gemini)
+    {
+        $siteName    = trim((string) $request->input('site_name', ''));
+        $currentDesc = trim((string) $request->input('current_description', ''));
+        $tone        = trim((string) $request->input('tone', 'seo'));
+        $instruction = trim((string) $request->input('instruction', ''));
+
+        if ($siteName === '' && $currentDesc === '' && $instruction === '') {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Escribe al menos el nombre del sitio, una descripción base o una indicación para la IA.',
+            ], 422);
+        }
+
+        if (!$gemini->isEnabled()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'El motor de IA está desactivado o no hay una API Key disponible.',
+            ], 400);
+        }
+
+        $toneMap = [
+            'seo'         => 'Optimizada para SEO (meta description), clara, directa y con palabras clave naturales.',
+            'persuasivo'  => 'Comercial y persuasiva, enfocada en beneficios concretos y conversión de clientes.',
+            'corporativo' => 'Profesional, formal y orientada a transmitir confianza y autoridad.',
+            'cercano'     => 'Cercana, moderna, humana y fácil de entender.',
+        ];
+
+        $toneRule = $toneMap[$tone] ?? $toneMap['seo'];
+
+        $prompt = <<<EOT
+Actúa como un copywriter senior y especialista en SEO.
+Redacta o mejora la "Descripción principal del sitio web" en español para el siguiente negocio:
+
+- Nombre del sitio / marca: "{$siteName}"
+- Descripción actual (si existe): "{$currentDesc}"
+- Estilo / enfoque deseado: {$toneRule}
+- Instrucción adicional del usuario: "{$instruction}"
+
+REGLAS ESTRICTAS:
+1. Devuelve un único párrafo limpio (sin comillas envolventes, sin emojis, sin viñetas ni etiquetas HTML).
+2. Mantén una longitud ideal de entre 125 y 165 caracteres (perfecta para meta description de Google y pie de página).
+3. Si el usuario escribió una instrucción adicional (ciudad, servicios, diferenciadores o ajustes específicos), incorpórala de forma natural.
+4. Evita frases genéricas vacías si hay información específica de la marca o de la instrucción.
+EOT;
+
+        $schema = [
+            'type'       => 'OBJECT',
+            'properties' => [
+                'description' => ['type' => 'STRING'],
+            ],
+            'required' => ['description'],
+        ];
+
+        try {
+            $aiData = $gemini->generate(
+                $prompt,
+                'settings_description',
+                null,
+                $schema
+            );
+
+            $description = trim((string) ($aiData['description'] ?? ''));
+
+            if ($description !== '') {
+                return response()->json([
+                    'status' => 'success',
+                    'data'   => [
+                        'description' => $description,
+                    ],
+                ]);
+            }
+
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'La IA no devolvió una descripción válida.',
             ], 500);
+        } catch (\Exception $e) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $e->getMessage(),
+            ], 422);
         }
     }
 }

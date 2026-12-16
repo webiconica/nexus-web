@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\AiInsufficientBalanceException;
 use App\Models\Lead;
 use App\Models\Page;
 use App\Models\Post;
@@ -19,15 +20,20 @@ class ChatbotController extends Controller
 {
     public function sendMessage(Request $request, GeminiService $gemini)
     {
-        // 1. Resolver el tenant activo desde la petición (útil en vista previa /s/{slug} o dominios)
+        // 1. Resolver el tenant activo desde la petición (sin caer en Tenant #1 si envían uno inválido/inactivo)
         if ($request->filled('tenant_id')) {
             $tenant = Tenant::where('id', (int) $request->input('tenant_id'))
                 ->where('is_active', true)
                 ->first();
 
-            if ($tenant) {
-                TenantContext::set($tenant);
+            if (!$tenant) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'El asistente virtual no está disponible para este sitio.',
+                ], 403);
             }
+
+            TenantContext::set($tenant);
         }
 
         $tenantId = TenantContext::id();
@@ -171,7 +177,7 @@ EOT;
 
             $model = !empty($settings['chatbot_model'])
                 ? $settings['chatbot_model']
-                : (!empty($settings['ai_default_model']) ? $settings['ai_default_model'] : 'gemini-3.8-flash');
+                : (!empty($settings['ai_default_model']) ? $settings['ai_default_model'] : 'gemini-3.5-flash-lite');
 
             $aiResponse = $gemini->generate(
                 $systemPrompt,
@@ -191,6 +197,20 @@ EOT;
                 'lead_saved' => (bool) ($aiResponse['lead_captured'] ?? false),
             ]);
 
+        } catch (AiInsufficientBalanceException $e) {
+            // Corte limpio sin error 500: el sitio y WhatsApp siguen atendiendo al visitante
+            $waUrl = $this->resolvePrimaryWhatsappUrl($settings->toArray());
+            $reply = $waUrl
+                ? "Por el momento nuestro asistente automático no está disponible. Escríbenos directo por WhatsApp y un asesor te atenderá de inmediato: {$waUrl}"
+                : 'Por el momento nuestro asistente automático no está disponible. Por favor contáctanos a través del formulario del sitio para atenderte personalmente.';
+
+            return response()->json([
+                'status'       => 'success',
+                'reply'        => $reply,
+                'lead_saved'   => false,
+                'wallet_empty' => true,
+            ]);
+
         } catch (Exception $e) {
             Log::error('Error en ChatbotController: ' . $e->getMessage());
 
@@ -204,6 +224,35 @@ EOT;
                 'message' => $friendlyMsg,
             ], 500);
         }
+    }
+
+    /**
+     * Obtiene el enlace de WhatsApp principal del tenant para el fallback si se agota el saldo IA.
+     */
+    protected function resolvePrimaryWhatsappUrl(array $settings): ?string
+    {
+        if (!empty($settings['contact_directory_json'])) {
+            $dir = json_decode($settings['contact_directory_json'], true);
+            if (!empty($dir['phones']) && is_array($dir['phones'])) {
+                foreach ($dir['phones'] as $ph) {
+                    if (!empty($ph['number']) && !empty($ph['is_whatsapp'])) {
+                        $clean = preg_replace('/[^0-9]/', '', $ph['number']);
+                        if ($clean !== '') {
+                            return "https://wa.me/{$clean}";
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!empty($settings['whatsapp_number'])) {
+            $clean = preg_replace('/[^0-9]/', '', $settings['whatsapp_number']);
+            if ($clean !== '') {
+                return "https://wa.me/{$clean}";
+            }
+        }
+
+        return null;
     }
 
     /**

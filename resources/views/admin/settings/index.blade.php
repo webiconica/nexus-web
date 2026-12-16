@@ -5,13 +5,20 @@
         </h2>
     </x-slot>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8" x-data="{ activeTab: 'generales' }">
-            
+    <div class="py-10">
+        <div class="max-w-[1440px] mx-auto sm:px-6 lg:px-8" x-data="settingsWorkspace()" x-init="init()">
+
             @if(session('success'))
             <div class="mb-6 bg-green-50 border border-green-200 text-green-700 px-6 py-4 rounded-2xl flex items-center shadow-sm">
                 <i class="fa-solid fa-circle-check mr-3 text-xl"></i>
                 <span class="font-semibold">{{ session('success') }}</span>
+            </div>
+            @endif
+
+            @if(session('error'))
+            <div class="mb-6 bg-red-50 border border-red-200 text-red-700 px-6 py-4 rounded-2xl flex items-center shadow-sm">
+                <i class="fa-solid fa-circle-exclamation mr-3 text-xl"></i>
+                <span class="font-semibold">{{ session('error') }}</span>
             </div>
             @endif
 
@@ -21,394 +28,269 @@
 
             <form action="{{ route('admin.settings.update') }}" method="POST" enctype="multipart/form-data">
                 @csrf
+                <input type="hidden" name="_active_tab" :value="activeTab">
 
                 <!-- NAVEGACIÓN DE PESTAÑAS -->
                 <div class="border-b border-gray-200 mb-8">
-                    <nav class="-mb-px flex space-x-8 overflow-x-auto">
-                        <button type="button" @click.prevent="activeTab = 'generales'" :class="activeTab === 'generales' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'" class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm uppercase tracking-wider transition-colors">
-                            <i class="fa-solid fa-building mr-1"></i> Identidad
+                    <nav class="-mb-px flex space-x-6 overflow-x-auto pb-0.5">
+                        <button type="button" @click.prevent="switchTab('generales')"
+                                :class="activeTab === 'generales' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-building"></i> Identidad
                         </button>
-                        <button type="button" @click.prevent="activeTab = 'diseno_contacto'" :class="activeTab === 'diseno_contacto' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'" class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm uppercase tracking-wider transition-colors">
-                            <i class="fa-solid fa-palette mr-1"></i> Diseño, Contacto y Turnstile
+
+                        <button type="button" @click.prevent="switchTab('diseno')"
+                                :class="activeTab === 'diseno' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-palette"></i> Diseño
                         </button>
-                        <button type="button" @click.prevent="activeTab = 'branding'" :class="activeTab === 'branding' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'" class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm uppercase tracking-wider transition-colors">
-                            <i class="fa-solid fa-image mr-1"></i> Logotipos
+
+                        <button type="button" @click.prevent="switchTab('encabezado')"
+                                :class="activeTab === 'encabezado' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-window-maximize"></i> Encabezado
                         </button>
-                        <button type="button" @click.prevent="activeTab = 'scripts'" :class="activeTab === 'scripts' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'" class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm uppercase tracking-wider transition-colors">
-                            <i class="fa-solid fa-code mr-1"></i> Scripts
+
+                        <button type="button" @click.prevent="switchTab('pie_pagina')"
+                                :class="activeTab === 'pie_pagina' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-shoe-prints"></i> Pie de Página
                         </button>
-                        <button type="button" @click.prevent="activeTab = 'ia'" :class="activeTab === 'ia' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'" class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm uppercase tracking-wider transition-colors flex items-center gap-1.5">
+
+                        <button type="button" @click.prevent="switchTab('contacto')"
+                                :class="activeTab === 'contacto' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-phone"></i> Contacto
+                        </button>
+
+                        <button type="button" @click.prevent="switchTab('turnstile')"
+                                :class="activeTab === 'turnstile' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-shield-halved"></i> Turnstile
+                        </button>
+
+                        <button type="button" @click.prevent="switchTab('branding')"
+                                :class="activeTab === 'branding' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-image"></i> Logotipos
+                        </button>
+
+                        <button type="button" @click.prevent="switchTab('scripts')"
+                                :class="activeTab === 'scripts' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-code"></i> Scripts
+                        </button>
+
+                        <button type="button" @click.prevent="switchTab('ia')"
+                                :class="activeTab === 'ia' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
                             <i class="fa-solid fa-wand-magic-sparkles"></i> Motor IA & Chatbot
                         </button>
-                        <button type="button" @click.prevent="activeTab = 'prompts'" :class="activeTab === 'prompts' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'" class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm uppercase tracking-wider transition-colors">
-                            <i class="fa-solid fa-robot mr-1"></i> Prompts IA
+
+                        <button type="button" @click.prevent="switchTab('prompts')"
+                                :class="activeTab === 'prompts' ? 'border-brandDark text-brandDark' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                                class="whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-robot"></i> Prompts IA
                         </button>
                     </nav>
                 </div>
 
-                <div class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 space-y-6">
-                    
+                <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-100 space-y-6">
+
                     <!-- PESTAÑA 1: IDENTIDAD PRINCIPAL -->
-                    <div x-show="activeTab === 'generales'" class="space-y-6" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 transform scale-95" x-transition:enter-end="opacity-100 transform scale-100">
+                    <div x-show="activeTab === 'generales'" class="space-y-6">
                         <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark border-b pb-2">Identidad Principal</h3>
-                        
+
                         <div class="grid grid-cols-1 gap-6">
                             <div>
                                 <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Nombre del Sitio *</label>
-                                <input type="text" name="site_name" value="{{ $settings['site_name'] ?? '' }}" required class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition">
-                            </div>
-                            
-                            <div>
-                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Descripción principal del sitio web *</label>
-                                <textarea name="site_description" rows="3" required class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition">{{ $settings['site_description'] ?? '' }}</textarea>
+                                <input type="text" name="site_name" x-model="siteName" required
+                                    class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition">
                             </div>
 
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div>
-                                    <label class="block text-xs font-bold uppercase text-gray-500 mb-2">
-                                        <i class="fa-solid fa-envelope mr-1 text-gray-400"></i> Correo de Destino para Formularios
+                            <div class="space-y-2.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <label class="block text-xs font-bold uppercase text-gray-500">
+                                        Descripción principal del sitio web *
                                     </label>
-                                    <input type="email" name="contact_email" value="{{ $settings['contact_email'] ?? '' }}" placeholder="Ej. ventas@tuempresa.com" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition">
-                                    <p class="text-[11px] text-gray-400 mt-1">Todos los leads capturados se enviarán automáticamente a este correo.</p>
-                                </div>
 
-                                <div>
-                                    <label class="block text-xs font-bold uppercase text-gray-500 mb-2">
-                                        <i class="fa-brands fa-whatsapp mr-1 text-emerald-500"></i> WhatsApp Principal del CRM (Botón flotante y Leads)
-                                    </label>
-                                    <input type="text" name="whatsapp_number" id="main_whatsapp_number" value="{{ $settings['whatsapp_number'] ?? '' }}" placeholder="Ej. 5215512345678" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition">
-                                    <p class="text-[11px] text-gray-400 mt-1">Solo números con código de país, sin espacios ni símbolo +.</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button"
+                                                x-show="previousDescription !== null"
+                                                @click="undoDescription()"
+                                                style="display: none;"
+                                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition">
+                                            <i class="fa-solid fa-rotate-left"></i> Deshacer
+                                        </button>
 
-                    <!-- PESTAÑA 2: DISEÑO TAILWIND, DIRECTORIO DINÁMICO Y TURNSTILE -->
-                    <div x-show="activeTab === 'diseno_contacto'" style="display: none;" x-data="brandAndContactSettings()" class="space-y-8" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 transform scale-95" x-transition:enter-end="opacity-100 transform scale-100">
-                        
-                        <!-- 1. GENERADOR DE TAILWIND.CONFIG CON BOTÓN MÁGICO -->
-                        <div class="bg-gray-50 p-6 rounded-3xl border border-gray-200 space-y-6">
-                            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-4">
-                                <div>
-                                    <h3 class="text-sm font-black uppercase tracking-widest text-indigo-950 flex items-center gap-2">
-                                        <i class="fa-solid fa-palette text-indigo-600"></i> Sistema de Diseño (Tailwind Config & Fuentes)
-                                    </h3>
-                                    <p class="text-xs text-gray-500 mt-1">Configura manualmente los colores y fuente de tu marca o usa el botón mágico según el giro del negocio.</p>
-                                </div>
-
-                                <!-- Botón Mágico por Giro de Negocio -->
-                                <div class="p-5 bg-white rounded-3xl border border-gray-200 shadow-sm w-full md:w-auto md:min-w-[460px]">
-                                    <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-                                        <div class="flex-1">
-                                            <select x-model="giro" class="w-full px-4 py-2.5 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500 font-semibold text-xs transition-colors">
-                                                <option value="">-- Elige un Giro de Negocio --</option>
-                                                <option value="Comida / Restaurante / Dark Kitchen">🍔 Comida / Restaurante / Dark Kitchen</option>
-                                                <option value="Grupo Musical / Entretenimiento / Eventos">🎸 Grupo Musical / Entretenimiento / Eventos</option>
-                                                <option value="Despacho Contable / Corporativo / Finanzas">📊 Despacho Contable / Corporativo / Finanzas</option>
-                                                <option value="Clínica Médica / Dental / Bienestar">🩺 Clínica Médica / Dental / Bienestar</option>
-                                                <option value="Inmobiliaria / Arquitectura / Construcción">🏢 Inmobiliaria / Arquitectura / Construcción</option>
-                                                <option value="Firma Legal / Abogados / Notaría">⚖️ Firma Legal / Abogados / Notaría</option>
-                                                <option value="Agencia Digital / SaaS / Tecnología">🚀 Agencia Digital / SaaS / Tecnología</option>
-                                                <option value="Gimnasio / Crossfit / Centro Deportivo">🏋️ Gimnasio / Crossfit / Centro Deportivo</option>
-                                                <option value="otro">✨ Otro (Describir mi negocio)</option>
-                                            </select>
-                                        </div>
-
-                                        <button type="button" @click.prevent="generarConfiguracionIA()" :disabled="isGenerating" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed">
-                                            <span x-show="!isGenerating" class="flex items-center gap-1.5"><i class="fa-solid fa-wand-magic-sparkles"></i> Botón Mágico</span>
-                                            <span x-show="isGenerating" style="display: none;" class="flex items-center gap-1.5"><i class="fa-solid fa-spinner fa-spin"></i> Generando...</span>
+                                        <button type="button"
+                                                @click="aiDescOpen = !aiDescOpen"
+                                                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+                                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                            <span x-text="aiDescOpen ? 'Ocultar Asistente IA' : 'Ajustar con IA'"></span>
                                         </button>
                                     </div>
-
-                                    <!-- Campo Condicional de Texto Libre -->
-                                    <div x-show="giro === 'otro'"
-                                         x-transition:enter="transition ease-out duration-200"
-                                         x-transition:enter-start="opacity-0 -translate-y-1"
-                                         x-transition:enter-end="opacity-100 translate-y-0"
-                                         style="display: none;"
-                                         class="mt-3 p-3.5 bg-indigo-50/50 rounded-2xl border border-indigo-100">
-                                        <label class="block text-[11px] font-bold uppercase text-indigo-950 mb-1.5">
-                                            <i class="fa-solid fa-robot mr-1 text-indigo-600"></i> Describe tu negocio y colores para la IA
-                                        </label>
-                                        <textarea x-model="giroPersonalizado"
-                                                  rows="2"
-                                                  placeholder="Ej. Restaurante de sushi con colores vibrantes, fondo negro, acentos en morado y naranja..."
-                                                  class="w-full px-3 py-2 bg-white rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500 text-xs"></textarea>
-                                        <p class="text-[11px] text-gray-500 mt-1.5">La IA leerá esta descripción para generar una paleta de colores y tipografía que encajen con tu marca.</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Selectores Manuales de Color y Fuente -->
-                            <div class="grid grid-cols-2 sm:grid-cols-5 gap-4">
-                                <div class="bg-white p-3 rounded-2xl border border-gray-200">
-                                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">brandDark (Principal)</label>
-                                    <div class="flex items-center gap-2">
-                                        <input type="color" x-model="theme.brandDark" @input="buildTailwindScript()" class="h-9 w-10 rounded cursor-pointer border-0 p-0">
-                                        <input type="text" x-model="theme.brandDark" @input="buildTailwindScript()" class="w-full text-xs font-mono border-gray-200 rounded-lg py-1.5 px-2">
-                                    </div>
                                 </div>
 
-                                <div class="bg-white p-3 rounded-2xl border border-gray-200">
-                                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">brandLight (Acento)</label>
-                                    <div class="flex items-center gap-2">
-                                        <input type="color" x-model="theme.brandLight" @input="buildTailwindScript()" class="h-9 w-10 rounded cursor-pointer border-0 p-0">
-                                        <input type="text" x-model="theme.brandLight" @input="buildTailwindScript()" class="w-full text-xs font-mono border-gray-200 rounded-lg py-1.5 px-2">
-                                    </div>
-                                </div>
+                                <!-- Panel desplegable de ajuste con IA -->
+                                <div x-show="aiDescOpen"
+                                    x-transition:enter="transition ease-out duration-200"
+                                    x-transition:enter-start="opacity-0 -translate-y-1"
+                                    x-transition:enter-end="opacity-100 translate-y-0"
+                                    style="display: none;"
+                                    class="p-4 bg-indigo-50/70 rounded-2xl border border-indigo-200 space-y-3">
 
-                                <div class="bg-white p-3 rounded-2xl border border-gray-200">
-                                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">brandGray (Texto Sec.)</label>
-                                    <div class="flex items-center gap-2">
-                                        <input type="color" x-model="theme.brandGray" @input="buildTailwindScript()" class="h-9 w-10 rounded cursor-pointer border-0 p-0">
-                                        <input type="text" x-model="theme.brandGray" @input="buildTailwindScript()" class="w-full text-xs font-mono border-gray-200 rounded-lg py-1.5 px-2">
-                                    </div>
-                                </div>
-
-                                <div class="bg-white p-3 rounded-2xl border border-gray-200">
-                                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">brandBg (Fondo Base)</label>
-                                    <div class="flex items-center gap-2">
-                                        <input type="color" x-model="theme.brandBg" @input="buildTailwindScript()" class="h-9 w-10 rounded cursor-pointer border-0 p-0">
-                                        <input type="text" x-model="theme.brandBg" @input="buildTailwindScript()" class="w-full text-xs font-mono border-gray-200 rounded-lg py-1.5 px-2">
-                                    </div>
-                                </div>
-
-                                <div class="col-span-2 sm:col-span-1 bg-white p-3 rounded-2xl border border-gray-200">
-                                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Tipografía Principal</label>
-                                    <select x-model="theme.font" @change="buildTailwindScript()" class="w-full text-xs font-semibold border-gray-200 rounded-lg py-2 px-2">
-                                        <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
-                                        <option value="Inter">Inter</option>
-                                        <option value="Montserrat">Montserrat</option>
-                                        <option value="Poppins">Poppins</option>
-                                        <option value="Space Grotesk">Space Grotesk</option>
-                                        <option value="Playfair Display">Playfair Display</option>
-                                        <option value="Oswald">Oswald</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <!-- Código Generado -->
-                            <div>
-                                <div class="flex justify-between items-center mb-1">
-                                    <label class="block text-xs font-bold uppercase text-gray-600">
-                                        Código <code>tailwind.config</code> (Se inyecta en el sitio y guía a la IA)
-                                    </label>
-                                    <span class="text-[11px] text-indigo-600 font-semibold">Puedes editarlo manualmente o con los controles superiores</span>
-                                </div>
-                                <textarea name="tailwind_config_script" x-model="tailwindScript" rows="12"
-                                          class="w-full font-mono text-xs bg-slate-950 text-emerald-400 p-4 rounded-2xl border border-slate-800 focus:outline-none focus:border-indigo-500"></textarea>
-                                <input type="hidden" name="tailwind_theme_json" :value="JSON.stringify(theme)">
-                            </div>
-                        </div>
-
-                        <!-- 2. DIRECTORIO DINÁMICO DE TELÉFONOS / WHATSAPP Y REDES SOCIALES -->
-                        <div class="bg-gray-50 p-6 rounded-3xl border border-gray-200 space-y-6">
-                            <div class="border-b border-gray-200 pb-4">
-                                <h3 class="text-sm font-black uppercase tracking-widest text-indigo-950 flex items-center gap-2">
-                                    <i class="fa-solid fa-address-book text-indigo-600"></i> Directorio Dinámico de Contacto y Redes (Contexto para IA)
-                                </h3>
-                                <p class="text-xs text-gray-500 mt-1">Agrega todos los teléfonos, WhatsApps y redes sociales que necesites. Se guardan en un solo campo y la IA los usará automáticamente en módulos de contacto, headers, footers o CTAs.</p>
-                            </div>
-
-                            <input type="hidden" name="contact_directory_json" :value="JSON.stringify({ phones: phones, socials: socials })">
-
-                            <!-- A. Lista dinámica de Teléfonos y WhatsApp -->
-                            <div class="space-y-3">
-                                <div class="flex justify-between items-center">
-                                    <label class="text-xs font-bold uppercase text-gray-700">Teléfonos y Números de WhatsApp</label>
-                                    <button type="button" @click="addPhone()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition flex items-center gap-1">
-                                        <i class="fa-solid fa-plus"></i> Agregar Número
-                                    </button>
-                                </div>
-
-                                <template x-for="(item, index) in phones" :key="index">
-                                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-white p-3.5 rounded-2xl border border-gray-200 shadow-sm">
-                                        <div class="md:col-span-3">
-                                            <input type="text" x-model="item.label" placeholder="Etiqueta (ej. Ventas, Matriz)"
-                                                   class="w-full text-xs rounded-xl border-gray-300 py-2 px-3">
-                                        </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                                         <div class="md:col-span-4">
-                                            <input type="text" x-model="item.number" @input="syncMainWhatsapp()" placeholder="Número (ej. +52 55 3979 6157)"
-                                                   class="w-full text-xs font-mono rounded-xl border-gray-300 py-2 px-3">
-                                        </div>
-                                        <div class="md:col-span-4 flex items-center gap-4 px-2">
-                                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 cursor-pointer">
-                                                <input type="checkbox" x-model="item.is_whatsapp" @change="syncMainWhatsapp()" class="rounded text-green-600 focus:ring-green-500">
-                                                <i class="fa-brands fa-whatsapp text-green-600 text-sm"></i> Tiene WhatsApp
-                                            </label>
-                                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 cursor-pointer">
-                                                <input type="checkbox" x-model="item.is_call" class="rounded text-indigo-600 focus:ring-indigo-500">
-                                                <i class="fa-solid fa-phone text-indigo-600 text-xs"></i> Llamadas
-                                            </label>
-                                        </div>
-                                        <div class="md:col-span-1 flex justify-end">
-                                            <button type="button" @click="removePhone(index)" class="text-red-500 hover:bg-red-50 p-2 rounded-xl transition">
-                                                <i class="fa-solid fa-trash-can"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </template>
-                            </div>
-
-                            <!-- B. Lista dinámica de Redes Sociales -->
-                            <div class="space-y-3 pt-4 border-t border-gray-200">
-                                <div class="flex justify-between items-center">
-                                    <label class="text-xs font-bold uppercase text-gray-700">Enlaces de Redes Sociales</label>
-                                    <button type="button" @click="addSocial()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition flex items-center gap-1">
-                                        <i class="fa-solid fa-plus"></i> Agregar Red Social
-                                    </button>
-                                </div>
-
-                                <template x-for="(soc, index) in socials" :key="index">
-                                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-white p-3.5 rounded-2xl border border-gray-200 shadow-sm">
-                                        <div class="md:col-span-4">
-                                            <select x-model="soc.network" class="w-full text-xs font-semibold rounded-xl border-gray-300 py-2 px-3">
-                                                <option value="Facebook">Facebook (fa-facebook-f)</option>
-                                                <option value="Instagram">Instagram (fa-instagram)</option>
-                                                <option value="TikTok">TikTok (fa-tiktok)</option>
-                                                <option value="YouTube">YouTube (fa-youtube)</option>
-                                                <option value="LinkedIn">LinkedIn (fa-linkedin-in)</option>
-                                                <option value="X / Twitter">X / Twitter (fa-x-twitter)</option>
-                                                <option value="Spotify">Spotify (fa-spotify)</option>
-                                                <option value="Google Maps">Google Maps / Ubicación (fa-location-dot)</option>
+                                            <label class="block text-[11px] font-bold uppercase text-indigo-950 mb-1">Enfoque / Tono</label>
+                                            <select x-model="aiDescTone" class="w-full px-3 py-2 bg-white rounded-xl border border-indigo-200 text-xs font-semibold focus:outline-none focus:border-indigo-500">
+                                                <option value="seo">Optimizada para SEO (Google)</option>
+                                                <option value="persuasivo">Comercial y Persuasiva</option>
+                                                <option value="corporativo">Profesional / Corporativa</option>
+                                                <option value="cercano">Cercana y Moderna</option>
                                             </select>
                                         </div>
-                                        <div class="md:col-span-7">
-                                            <input type="url" x-model="soc.url" placeholder="https://www.instagram.com/tu_marca"
-                                                   class="w-full text-xs font-mono rounded-xl border-gray-300 py-2 px-3">
+
+                                        <div class="md:col-span-5">
+                                            <label class="block text-[11px] font-bold uppercase text-indigo-950 mb-1">Indicación extra (Opcional)</label>
+                                            <input type="text" x-model="aiDescInstruction"
+                                                @keydown.enter.prevent="generarDescripcionIA()"
+                                                placeholder="Ej. Menciona que somos agencia en CDMX y hacemos tiendas en línea"
+                                                class="w-full px-3 py-2 bg-white rounded-xl border border-indigo-200 text-xs focus:outline-none focus:border-indigo-500">
                                         </div>
-                                        <div class="md:col-span-1 flex justify-end">
-                                            <button type="button" @click="removeSocial(index)" class="text-red-500 hover:bg-red-50 p-2 rounded-xl transition">
-                                                <i class="fa-solid fa-trash-can"></i>
+
+                                        <div class="md:col-span-3">
+                                            <button type="button"
+                                                    @click.prevent="generarDescripcionIA()"
+                                                    :disabled="isGeneratingDesc"
+                                                    class="w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
+                                                <span x-show="!isGeneratingDesc" class="flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-sparkles"></i> Aplicar con IA
+                                                </span>
+                                                <span x-show="isGeneratingDesc" style="display: none;" class="flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-spinner fa-spin"></i> Redactando...
+                                                </span>
                                             </button>
                                         </div>
                                     </div>
-                                </template>
-                            </div>
-                        </div>
 
-                        <!-- 3. WIDGET DE CLOUDFLARE TURNSTILE PARA FORMULARIOS DE LA IA -->
-                        <div class="bg-gray-50 p-6 rounded-3xl border border-gray-200 space-y-4">
-                            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-gray-200 pb-3">
-                                <div>
-                                    <h3 class="text-sm font-black uppercase tracking-widest text-indigo-950 flex items-center gap-2">
-                                        <i class="fa-solid fa-shield-halved text-indigo-600"></i> Código de Turnstile para Formularios Generados con IA
-                                    </h3>
-                                    <p class="text-xs text-gray-500 mt-1">Si este campo tiene código, cada vez que pidas un módulo con formulario, la IA insertará este bloque antes del botón de envío.</p>
+                                    <template x-if="aiDescError">
+                                        <p class="text-xs font-semibold text-red-600" x-text="aiDescError"></p>
+                                    </template>
                                 </div>
-                                <button type="button"
-                                        @click='turnstileCode = `<div class="cf-turnstile my-4" data-sitekey="{{ env('TURNSTILE_SITE_KEY', 'TU_SITE_KEY') }}"></div>`'
-                                        class="bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-bold px-3 py-2 rounded-xl transition whitespace-nowrap">
-                                    <i class="fa-solid fa-bolt text-amber-500"></i> Autocompletar con .env
-                                </button>
-                            </div>
 
-                            <textarea name="turnstile_widget_code" x-model="turnstileCode" rows="2"
-                                      placeholder='<div class="cf-turnstile my-4" data-sitekey="0x4AAAAAA..."></div>'
-                                      class="w-full font-mono text-xs bg-white p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-indigo-500"></textarea>
+                                <textarea name="site_description" x-model="siteDescription" rows="3" required
+                                        class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition"></textarea>
+
+                                <div class="flex flex-wrap items-center justify-between text-[11px] text-gray-400">
+                                    <span>Se usa en el SEO del sitio (meta description), tarjetas y pie de página.</span>
+                                    <span :class="siteDescription.length > 165 ? 'text-amber-600 font-semibold' : 'text-gray-400'"
+                                        x-text="siteDescription.length + ' caracteres (ideal SEO: 125–165)'"></span>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- PESTAÑA 3: LOGOTIPOS -->
-                    <div x-show="activeTab === 'branding'" style="display: none;" class="space-y-6" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 transform scale-95" x-transition:enter-end="opacity-100 transform scale-100">
-                        <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark border-b pb-2">Identidad Visual</h3>
-                        
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
-                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Logo del Header</label>
-                                @if(isset($settings['header_logo']))
-                                    <div class="mb-4 bg-gray-50 p-4 rounded-xl border border-gray-200 inline-block shadow-inner">
-                                        <img src="{{ asset('storage/' . $settings['header_logo']) }}" class="h-10 object-contain">
-                                    </div>
-                                @endif
-                                <input type="file" name="header_logo" accept="image/*" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brandDark file:text-white hover:file:bg-brandLight transition">
-                            </div>
-                            
-                            <div>
-                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Favicon</label>
-                                @if(isset($settings['favicon']))
-                                    <div class="mb-4 bg-gray-50 p-4 rounded-xl border border-gray-200 inline-block shadow-inner">
-                                        <img src="{{ asset('storage/' . $settings['favicon']) }}" class="h-8 w-8">
-                                    </div>
-                                @endif
-                                <input type="file" name="favicon" accept=".ico,.png" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brandDark file:text-white hover:file:bg-brandLight transition">
-                            </div>
-                        </div>
+                    <!-- BLOQUE SPLIT CON PREVISUALIZADOR EN VIVO (DISEÑO, ENCABEZADO Y PIE DE PÁGINA) -->
+                    <div x-show="['diseno', 'encabezado', 'pie_pagina'].includes(activeTab)" style="display: none;">
+                        <div class="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+                            <!-- Columna Izquierda: Controles -->
+                            <div class="xl:col-span-7">
+                                <div x-show="activeTab === 'diseno'" style="display: none;">
+                                    @include('admin.settings.partials.tab-design')
+                                </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-gray-200">
-                            <div>
-                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Estilo de Encabezado (Header)</label>
-                                <select name="header_variant" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
-                                    <option value="default" {{ ($settings['header_variant'] ?? 'default') === 'default' ? 'selected' : '' }}>
-                                        Estándar (Logo izquierda + Menú horizontal)
-                                    </option>
-                                    <option value="tall" {{ ($settings['header_variant'] ?? '') === 'tall' ? 'selected' : '' }}>
-                                        Barra Alta (Ideal para logos cuadrados o altos)
-                                    </option>
-                                    <option value="centered" {{ ($settings['header_variant'] ?? '') === 'centered' ? 'selected' : '' }}>
-                                        Centrado (Logo arriba + Navegación debajo)
-                                    </option>
-                                </select>
+                                <div x-show="activeTab === 'encabezado'" style="display: none;">
+                                    @include('admin.settings.partials.tab-header')
+                                </div>
+
+                                <div x-show="activeTab === 'pie_pagina'" style="display: none;">
+                                    @include('admin.settings.partials.tab-footer')
+                                </div>
                             </div>
 
-                            <div>
-                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Tamaño del Logo en Header</label>
-                                <select name="header_logo_size" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
-                                    <option value="h-10" {{ ($settings['header_logo_size'] ?? 'h-10') === 'h-10' ? 'selected' : '' }}>
-                                        Estándar (40px — logos horizontales)
-                                    </option>
-                                    <option value="h-14" {{ ($settings['header_logo_size'] ?? '') === 'h-14' ? 'selected' : '' }}>
-                                        Mediano (56px — logos cuadrados)
-                                    </option>
-                                    <option value="h-20" {{ ($settings['header_logo_size'] ?? '') === 'h-20' ? 'selected' : '' }}>
-                                        Grande (80px — emblemas o logos detallados)
-                                    </option>
-                                </select>
+                            <!-- Columna Derecha: Previsualizador en Tiempo Real -->
+                            <div class="xl:col-span-5">
+                                @include('admin.settings.partials.live-preview')
                             </div>
                         </div>
-
-                        <div>
-                            <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Estilo de Pie de Página (Footer)</label>
-                            <select name="footer_variant" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
-                                <option value="default" {{ ($settings['footer_variant'] ?? 'default') === 'default' ? 'selected' : '' }}>
-                                    Clásico 4 Columnas (Logo + Descripción + Menú + Redes)
-                                </option>
-                                <option value="compact" {{ ($settings['footer_variant'] ?? '') === 'compact' ? 'selected' : '' }}>
-                                    Compacto (Logo + Menú + Redes en una fila limpia)
-                                </option>
-                                <option value="centered" {{ ($settings['footer_variant'] ?? '') === 'centered' ? 'selected' : '' }}>
-                                    Centrado (Logo al centro + Enlaces + Redes debajo)
-                                </option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Color de Fondo del Footer</label>
-                            <select name="footer_bg" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition text-sm">
-                                <option value="dark" {{ ($settings['footer_bg'] ?? 'dark') === 'dark' ? 'selected' : '' }}>
-                                    Oscuro Clásico (bg-gray-900 / texto claro)
-                                </option>
-                                <option value="brand_dark" {{ ($settings['footer_bg'] ?? '') === 'brand_dark' ? 'selected' : '' }}>
-                                    Color Principal (bg-brandDark / texto claro)
-                                </option>
-                                <option value="brand_light" {{ ($settings['footer_bg'] ?? '') === 'brand_light' ? 'selected' : '' }}>
-                                    Color de Acento (bg-brandLight / contraste automático)
-                                </option>
-                                <option value="brand_bg" {{ ($settings['footer_bg'] ?? '') === 'brand_bg' ? 'selected' : '' }}>
-                                    Fondo Base del Tema (bg-brandBg / texto oscuro)
-                                </option>
-                                <option value="white" {{ ($settings['footer_bg'] ?? '') === 'white' ? 'selected' : '' }}>
-                                    Blanco Limpio (bg-white / texto oscuro)
-                                </option>
-                            </select>
-                        </div>
-
                     </div>
 
-                    <!-- PESTAÑA 4: SCRIPTS -->
-                    <div x-show="activeTab === 'scripts'" style="display: none;" class="space-y-8" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 transform scale-95" x-transition:enter-end="opacity-100 transform scale-100">
+                    <!-- PESTAÑA 5: CONTACTO Y REDES -->
+                    <div x-show="activeTab === 'contacto'" style="display: none;">
+                        @include('admin.settings.partials.tab-contact')
+                    </div>
+
+                    <!-- PESTAÑA 6: TURNSTILE -->
+                    <div x-show="activeTab === 'turnstile'" style="display: none;">
+                        @include('admin.settings.partials.tab-turnstile')
+                    </div>
+
+                    <!-- PESTAÑA 7: LOGOTIPOS -->
+                    <div x-show="activeTab === 'branding'" style="display: none;" class="space-y-6">
+                        <div class="border-b pb-3">
+                            <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark">Logotipos e Ícono del Navegador</h3>
+                            <p class="text-xs text-gray-500 mt-1">Al subir un logo aquí podrás verlo de inmediato en el Previsualizador de Encabezado y Pie de Página.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <!-- Logo del Header -->
+                            <div class="bg-gray-50 p-5 rounded-2xl border border-gray-200 flex flex-col justify-between space-y-4">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase text-gray-600 mb-3">Logo del Header</label>
+                                    <div class="h-20 bg-white rounded-xl border border-gray-200 flex items-center justify-center p-3 shadow-inner">
+                                        <template x-if="headerLogoPreview">
+                                            <img :src="headerLogoPreview" class="max-h-14 object-contain">
+                                        </template>
+                                        <template x-if="!headerLogoPreview">
+                                            <span class="text-xs text-gray-400">Sin logo cargado</span>
+                                        </template>
+                                    </div>
+                                </div>
+                                <input type="file" name="header_logo" accept="image/*" @change="previewImage($event, 'headerLogoPreview')"
+                                       class="w-full px-3 py-2.5 bg-white rounded-xl border border-gray-200 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brandDark file:text-white hover:file:bg-brandLight transition">
+                            </div>
+
+                            <!-- Logo del Footer (Opcional) -->
+                            <div class="bg-gray-50 p-5 rounded-2xl border border-gray-200 flex flex-col justify-between space-y-4">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Logo del Footer (Opcional)</label>
+                                    <p class="text-[11px] text-gray-400 mb-2">Útil si tu footer es oscuro y necesitas versión blanca. Si no subes uno, usa el del Header.</p>
+                                    <div class="h-20 bg-slate-900 rounded-xl border border-slate-700 flex items-center justify-center p-3 shadow-inner">
+                                        <template x-if="footerLogoPreview">
+                                            <img :src="footerLogoPreview" class="max-h-14 object-contain">
+                                        </template>
+                                        <template x-if="!footerLogoPreview">
+                                            <span class="text-xs text-slate-400">Usará el logo del Header</span>
+                                        </template>
+                                    </div>
+                                </div>
+                                <input type="file" name="footer_logo" accept="image/*" @change="previewImage($event, 'footerLogoPreview')"
+                                       class="w-full px-3 py-2.5 bg-white rounded-xl border border-gray-200 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brandDark file:text-white hover:file:bg-brandLight transition">
+                            </div>
+
+                            <!-- Favicon -->
+                            <div class="bg-gray-50 p-5 rounded-2xl border border-gray-200 flex flex-col justify-between space-y-4">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase text-gray-600 mb-3">Favicon (.ico / .png)</label>
+                                    <div class="h-20 bg-white rounded-xl border border-gray-200 flex items-center justify-center p-3 shadow-inner">
+                                        @if(isset($settings['favicon']))
+                                            <img src="{{ asset('storage/' . $settings['favicon']) }}" class="h-10 w-10 object-contain">
+                                        @else
+                                            <span class="text-xs text-gray-400">Sin favicon</span>
+                                        @endif
+                                    </div>
+                                </div>
+                                <input type="file" name="favicon" accept=".ico,.png"
+                                       class="w-full px-3 py-2.5 bg-white rounded-xl border border-gray-200 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brandDark file:text-white hover:file:bg-brandLight transition">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PESTAÑA 8: SCRIPTS -->
+                    <div x-show="activeTab === 'scripts'" style="display: none;" class="space-y-8">
                         <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark border-b pb-2">Inyección de Códigos</h3>
-                        
+
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Scripts en el <HEAD></label>
                             <textarea name="head_scripts" rows="5" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-sm text-gray-700 leading-relaxed">{{ $settings['head_scripts'] ?? '' }}</textarea>
@@ -425,12 +307,22 @@
                         </div>
                     </div>
 
-                    <!-- PESTAÑA 5: MOTOR IA Y CHATBOT -->
+                    <!-- PESTAÑA: MOTOR IA Y CHATBOT -->
+                    @php
+                        $isSuperAdmin = auth()->check() && auth()->user()->hasRole('Super Admin');
+                        $keySource    = $aiSummary['key_source'] ?? 'platform';
+                        $isUnlimited  = (bool) ($aiSummary['is_unlimited'] ?? false);
+                        $allowByok    = (bool) ($aiSummary['allow_byok'] ?? true);
+                        $canEditKey   = $isSuperAdmin || $allowByok;
+                        $canResetAi   = $isSuperAdmin || $keySource === 'byok';
+                        $isExhausted  = !$isUnlimited && $keySource === 'platform' && ($aiSummary['remaining_mxn'] ?? 0) <= 0;
+                    @endphp
+
                     <div x-show="activeTab === 'ia'" style="display: none;"
-                         x-data="{
+                        x-data="{
                             testing: false,
                             testResult: null,
-                            apiKeyInput: '{{ $settings['gemini_api_key'] ?? '' }}',
+                            apiKeyInput: {{ \Illuminate\Support\Js::from($settings['gemini_api_key'] ?? '') }},
                             async testKey() {
                                 this.testing = true;
                                 this.testResult = null;
@@ -451,48 +343,100 @@
                                     this.testing = false;
                                 }
                             }
-                         }">
+                        }">
                         <div class="space-y-8">
 
                             <!-- 1. INTERRUPTOR MAESTRO Y MONITOR DE GASTO -->
                             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                                <!-- Control Maestro y API Key -->
+
+                                <!-- Control Maestro, Origen de API Key y Modelos -->
                                 <div class="lg:col-span-7 bg-gray-50 p-6 rounded-2xl border border-gray-200 space-y-5">
                                     <div class="flex items-center justify-between pb-4 border-b border-gray-200">
                                         <div>
-                                            <h3 class="text-base font-bold text-gray-900">Motor de IA (Google Gemini)</h3>
-                                            <p class="text-xs text-gray-500">Encendido: constructor modular con IA. Apagado: editor clásico HTML.</p>
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <h3 class="text-base font-bold text-gray-900">Motor de IA (Google Gemini)</h3>
+                                                @if($keySource === 'byok')
+                                                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                                        Llave Propia (BYOK)
+                                                    </span>
+                                                @elseif($isUnlimited)
+                                                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                                        Plataforma · Ilimitado
+                                                    </span>
+                                                @else
+                                                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                                        Motor Incluido (Plataforma)
+                                                    </span>
+                                                @endif
+                                            </div>
+                                            <p class="text-xs text-gray-500 mt-1">Encendido: constructor modular y herramientas con IA. Apagado: editor clásico HTML.</p>
                                         </div>
-                                        <label class="inline-flex items-center cursor-pointer">
+
+                                        <!-- Switch reactivo con Alpine (estable en producción con Vite) -->
+                                        <label x-data="{ on: {{ ($settings['ai_enabled'] ?? '0') === '1' ? 'true' : 'false' }} }"
+                                            class="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0">
                                             <input type="hidden" name="ai_enabled" value="0">
-                                            <input type="checkbox" name="ai_enabled" value="1" class="sr-only peer"
-                                                   {{ ($settings['ai_enabled'] ?? '0') === '1' ? 'checked' : '' }}>
-                                            <div class="relative w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                            <input type="checkbox" name="ai_enabled" value="1" x-model="on" class="sr-only">
+                                            <span class="text-xs font-bold uppercase"
+                                                :class="on ? 'text-indigo-600' : 'text-gray-400'"
+                                                x-text="on ? 'Activo' : 'Apagado'"></span>
+                                            <div class="relative w-12 h-6 rounded-full transition-colors duration-200"
+                                                :style="on ? 'background-color: #4f46e5;' : 'background-color: #d1d5db;'">
+                                                <div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200"
+                                                    :style="on ? 'transform: translateX(24px);' : 'transform: translateX(0);'"></div>
+                                            </div>
                                         </label>
                                     </div>
 
+                                    <!-- API Key (Opcional si BYOK está permitido) -->
                                     <div>
-                                        <label class="block text-sm font-bold text-gray-700 mb-1">Gemini API Key</label>
-                                        <div class="flex gap-2">
-                                            <input type="password" name="gemini_api_key" x-model="apiKeyInput"
-                                                   placeholder="AIzaSy..."
-                                                   class="flex-1 rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm font-mono">
-                                            <button type="button" @click="testKey()" :disabled="testing"
-                                                    class="px-4 py-2 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-xl transition shrink-0">
-                                                <span x-show="!testing"><i class="fa-solid fa-plug mr-1"></i> Probar Key</span>
-                                                <span x-show="testing">Probando...</span>
-                                            </button>
+                                        <div class="flex items-center justify-between mb-1">
+                                            <label class="block text-sm font-bold text-gray-700">
+                                                Gemini API Key
+                                                @if($canEditKey)
+                                                    <span class="text-xs font-normal text-gray-500">(opcional)</span>
+                                                @endif
+                                            </label>
                                         </div>
+
+                                        @if($canEditKey)
+                                            <div class="flex gap-2">
+                                                <input type="password" name="gemini_api_key" x-model="apiKeyInput"
+                                                    placeholder="Vacío = usar saldo de plataforma (o pega tu AIzaSy...)"
+                                                    class="flex-1 rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm font-mono">
+                                                <button type="button" @click="testKey()" :disabled="testing"
+                                                        class="px-4 py-2 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-xl transition shrink-0">
+                                                    <span x-show="!testing"><i class="fa-solid fa-plug mr-1"></i> Probar Conexión</span>
+                                                    <span x-show="testing" style="display: none;">Probando...</span>
+                                                </button>
+                                            </div>
+                                            <p class="text-[11px] text-gray-500 mt-1.5">
+                                                Déjalo vacío para usar el saldo incluido de la plataforma. Si guardas tu propia clave de Google AI Studio, el consumo se facturará en tu cuenta de Google sin límite de plataforma.
+                                            </p>
+                                        @else
+                                            <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-gray-200">
+                                                <div class="text-xs text-gray-600">
+                                                    <i class="fa-solid fa-shield-halved text-indigo-600 mr-1.5"></i>
+                                                    Este sitio opera con el motor de IA gestionado por la plataforma.
+                                                </div>
+                                                <button type="button" @click="testKey()" :disabled="testing"
+                                                        class="px-3.5 py-2 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-xl transition shrink-0">
+                                                    <span x-show="!testing"><i class="fa-solid fa-plug mr-1"></i> Probar Conexión</span>
+                                                    <span x-show="testing" style="display: none;">Probando...</span>
+                                                </button>
+                                            </div>
+                                        @endif
 
                                         <template x-if="testResult">
                                             <div class="mt-2 p-3 rounded-xl text-xs font-semibold"
-                                                 :class="testResult.ok ? 'bg-green-100 text-green-800 border border-green-200' : 'bg-red-100 text-red-800 border border-red-200'"
-                                                 x-text="testResult.message">
+                                                :class="testResult.ok ? 'bg-green-100 text-green-800 border border-green-200' : 'bg-red-100 text-red-800 border border-red-200'"
+                                                x-text="testResult.message">
                                             </div>
                                         </template>
                                     </div>
 
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <!-- Modelo por Defecto y Tipo de Cambio (solo editable por Super Admin) -->
+                                    <div class="grid grid-cols-1 {{ $isSuperAdmin ? 'sm:grid-cols-2' : '' }} gap-4">
                                         <div>
                                             <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Modelo por Defecto (Editor)</label>
                                             <select name="ai_default_model" class="w-full rounded-xl border-gray-300 text-sm">
@@ -504,67 +448,127 @@
                                             </select>
                                         </div>
 
-                                        <div>
-                                            <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Tipo de Cambio (USD → MXN)</label>
-                                            <input type="number" step="0.01" name="ai_usd_to_mxn"
-                                                   value="{{ $settings['ai_usd_to_mxn'] ?? '20.00' }}"
-                                                   class="w-full rounded-xl border-gray-300 text-sm">
-                                        </div>
+                                        @if($isSuperAdmin)
+                                            <div>
+                                                <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Tipo de Cambio (USD → MXN)</label>
+                                                <input type="number" step="0.01" name="ai_usd_to_mxn"
+                                                    value="{{ $settings['ai_usd_to_mxn'] ?? '20.00' }}"
+                                                    class="w-full rounded-xl border-gray-300 text-sm">
+                                            </div>
+                                        @endif
                                     </div>
                                 </div>
 
-                                <!-- Tarjeta de Estimación de Gasto y Saldo -->
-                                <div class="lg:col-span-5 bg-slate-900 text-white p-6 rounded-2xl shadow-lg flex flex-col justify-between space-y-5">
+                                <!-- Tarjeta de Control de Saldo y Consumo -->
+                                <div class="lg:col-span-5 text-white p-6 rounded-2xl shadow-lg flex flex-col justify-between space-y-5"
+                                    style="background-color: #0f172a;">
                                     <div>
-                                        <div class="flex items-center justify-between mb-3">
-                                            <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">Control de Saldo Estimado</span>
+                                        <div class="flex items-center justify-between gap-2 mb-3">
+                                            <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                                                @if($keySource === 'byok')
+                                                    Consumo con Llave Propia
+                                                @elseif($isUnlimited)
+                                                    Consumo de Plataforma
+                                                @else
+                                                    Saldo Incluido en tu Plan
+                                                @endif
+                                            </span>
                                             <span class="text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-gray-300">
                                                 {{ number_format($aiSummary['total_requests']) }} peticiones
                                             </span>
                                         </div>
 
-                                        <div class="flex items-baseline justify-between mb-2">
+                                        <div class="flex items-baseline justify-between gap-3 mb-2">
                                             <div>
-                                                <span class="text-3xl font-black text-white">${{ number_format($aiSummary['remaining_mxn'], 2) }}</span>
-                                                <span class="text-xs text-gray-400">MXN disponibles</span>
+                                                @if($isUnlimited)
+                                                    <span class="text-3xl font-black text-emerald-400">Ilimitado</span>
+                                                    <span class="block text-xs text-gray-400 mt-0.5">Sin corte automático</span>
+                                                @else
+                                                    <span class="text-3xl font-black {{ $isExhausted ? 'text-red-400' : 'text-white' }}">
+                                                        ${{ number_format($aiSummary['remaining_mxn'], 2) }}
+                                                    </span>
+                                                    <span class="text-xs text-gray-400">
+                                                        MXN de ${{ number_format($aiSummary['budget_mxn'], 2) }}
+                                                    </span>
+                                                @endif
                                             </div>
+
                                             <div class="text-right">
-                                                <span class="text-xs text-gray-400 block">Gastado: ${{ number_format($aiSummary['spent_mxn'], 2) }} MXN</span>
-                                                <span class="text-[11px] text-gray-500">({{ number_format($aiSummary['total_tokens']) }} tokens)</span>
+                                                <span class="text-xs text-gray-300 block">
+                                                    Gastado: ${{ number_format($aiSummary['spent_mxn'], 2) }} MXN
+                                                </span>
+                                                <span class="text-[11px] text-gray-400">
+                                                    ({{ number_format($aiSummary['total_tokens']) }} tokens)
+                                                </span>
                                             </div>
                                         </div>
 
-                                        <div class="w-full bg-white/10 rounded-full h-2.5 overflow-hidden mb-3">
-                                            <div class="h-2.5 rounded-full transition-all duration-500 {{ $aiSummary['low_balance'] ? 'bg-red-500' : 'bg-emerald-400' }}"
-                                                 style="width: {{ $aiSummary['percent_used'] }}%"></div>
-                                        </div>
+                                        @if(!$isUnlimited)
+                                            <div class="w-full bg-white/10 rounded-full h-2.5 overflow-hidden mb-3">
+                                                <div class="h-2.5 rounded-full transition-all duration-500"
+                                                    style="width: {{ $aiSummary['percent_used'] }}%; background-color: {{ ($isExhausted || $aiSummary['low_balance']) ? '#ef4444' : '#34d399' }};"></div>
+                                            </div>
+                                        @endif
 
-                                        @if($aiSummary['low_balance'])
-                                            <div class="p-3 rounded-xl bg-red-500/20 border border-red-400/30 text-xs text-red-200 flex items-center gap-2">
-                                                <i class="fa-solid fa-triangle-exclamation text-red-400"></i>
-                                                <span>Saldo estimado bajo (menos del 15%). Considera recargar crédito en Google AI Studio.</span>
+                                        @if($isExhausted)
+                                            <div class="p-3 rounded-xl bg-red-500/20 border border-red-400/30 text-xs text-red-200 flex items-start gap-2">
+                                                <i class="fa-solid fa-ban text-red-400 mt-0.5"></i>
+                                                <span>
+                                                    Saldo incluido agotado.
+                                                    @if($allowByok)
+                                                        Ingresa tu propia API Key de Gemini a la izquierda y guarda cambios, o solicita una recarga.
+                                                    @else
+                                                        Solicita una recarga de saldo de IA para reactivar el servicio.
+                                                    @endif
+                                                </span>
+                                            </div>
+                                        @elseif($aiSummary['low_balance'])
+                                            <div class="p-3 rounded-xl bg-amber-500/20 border border-amber-400/30 text-xs text-amber-200 flex items-start gap-2">
+                                                <i class="fa-solid fa-triangle-exclamation text-amber-400 mt-0.5"></i>
+                                                <span>
+                                                    @if($keySource === 'byok')
+                                                        Saldo de referencia bajo (menos del 15%). Revisa tu cuota en Google AI Studio.
+                                                    @else
+                                                        Saldo incluido bajo (menos del 15%). Considera recargar saldo o conectar tu propia API Key.
+                                                    @endif
+                                                </span>
                                             </div>
                                         @endif
                                     </div>
 
+                                    <!-- Pie de tarjeta: Presupuesto editable solo para BYOK o Ilimitado; Reset restringido -->
                                     <div class="pt-4 border-t border-white/10 flex items-end justify-between gap-3">
-                                        <div class="flex-1">
-                                            <label class="block text-[11px] font-bold uppercase text-gray-400 mb-1">Saldo Cargado (MXN)</label>
-                                            <input type="number" step="1" name="ai_budget_mxn"
-                                                   value="{{ $settings['ai_budget_mxn'] ?? '100' }}"
-                                                   class="w-full rounded-xl bg-white/10 border-white/20 text-white text-sm focus:border-indigo-400">
-                                        </div>
+                                        @if($keySource === 'byok' || $isUnlimited)
+                                            <div class="flex-1">
+                                                <label class="block text-[11px] font-bold uppercase text-gray-400 mb-1">
+                                                    Presupuesto Referencia (MXN)
+                                                </label>
+                                                <input type="number" step="1" name="ai_budget_mxn"
+                                                    value="{{ $settings['ai_budget_mxn'] ?? '100' }}"
+                                                    class="w-full rounded-xl bg-white/10 border-white/20 text-white text-sm focus:border-indigo-400">
+                                            </div>
+                                        @else
+                                            <div class="flex-1 text-xs text-gray-300">
+                                                <span class="block text-[11px] font-bold uppercase text-gray-400">Límite de Plan</span>
+                                                <span>${{ number_format($aiSummary['budget_mxn'], 2) }} MXN asignados</span>
+                                                @if($isSuperAdmin)
+                                                    <span class="block text-[11px] text-indigo-300 mt-0.5">Editable desde /admin/clientes</span>
+                                                @endif
+                                            </div>
+                                        @endif
 
-                                        <button type="button"
-                                                onclick="if(confirm('¿Reiniciar el contador de gasto a $0.00 MXN? Haz esto cuando agregues nuevo saldo en Google.')) document.getElementById('reset-ai-form').submit();"
-                                                class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-xs font-bold rounded-xl transition text-gray-200">
-                                            <i class="fa-solid fa-rotate-left mr-1"></i> Reiniciar Gasto
-                                        </button>
+                                        @if($canResetAi)
+                                            <button type="button"
+                                                    onclick="if(confirm('¿Reiniciar el contador de gasto a $0.00 MXN?')) document.getElementById('reset-ai-form').submit();"
+                                                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-xs font-bold rounded-xl transition text-gray-200 shrink-0">
+                                                <i class="fa-solid fa-rotate-left mr-1"></i> Reiniciar Gasto
+                                            </button>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- 2. CONFIGURACIÓN DEL CHATBOT PÚBLICO (ÚNICO BLOQUE ACTIVO) -->
+                            <!-- 2. CONFIGURACIÓN DEL CHATBOT PÚBLICO -->
                             <div class="bg-gray-50 p-6 rounded-2xl border border-gray-200 space-y-5">
                                 <div class="flex items-center justify-between pb-4 border-b border-gray-200">
                                     <div>
@@ -573,11 +577,20 @@
                                         </h3>
                                         <p class="text-xs text-gray-500">Muestra un widget de atención con IA en el frontend capaz de responder dudas y capturar leads directo al CRM.</p>
                                     </div>
-                                    <label class="inline-flex items-center cursor-pointer">
+
+                                    <!-- Switch reactivo con Alpine -->
+                                    <label x-data="{ on: {{ ($settings['chatbot_enabled'] ?? '0') === '1' ? 'true' : 'false' }} }"
+                                        class="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0">
                                         <input type="hidden" name="chatbot_enabled" value="0">
-                                        <input type="checkbox" name="chatbot_enabled" value="1" class="sr-only peer"
-                                               {{ ($settings['chatbot_enabled'] ?? '0') === '1' ? 'checked' : '' }}>
-                                        <div class="relative w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                        <input type="checkbox" name="chatbot_enabled" value="1" x-model="on" class="sr-only">
+                                        <span class="text-xs font-bold uppercase"
+                                            :class="on ? 'text-indigo-600' : 'text-gray-400'"
+                                            x-text="on ? 'Activo' : 'Apagado'"></span>
+                                        <div class="relative w-12 h-6 rounded-full transition-colors duration-200"
+                                            :style="on ? 'background-color: #4f46e5;' : 'background-color: #d1d5db;'">
+                                            <div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200"
+                                                :style="on ? 'transform: translateX(24px);' : 'transform: translateX(0);'"></div>
+                                        </div>
                                     </label>
                                 </div>
 
@@ -585,9 +598,9 @@
                                     <div>
                                         <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Nombre del Asistente</label>
                                         <input type="text" name="chatbot_name"
-                                               value="{{ $settings['chatbot_name'] ?? 'Asistente Virtual' }}"
-                                               placeholder="Ej. Sofía - Asesora Web"
-                                               class="w-full rounded-xl border-gray-300 text-sm">
+                                            value="{{ $settings['chatbot_name'] ?? 'Asistente Virtual' }}"
+                                            placeholder="Ej. Sofía - Asesora Web"
+                                            class="w-full rounded-xl border-gray-300 text-sm">
                                     </div>
 
                                     <div>
@@ -604,16 +617,16 @@
                                     <div>
                                         <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Mensaje de Bienvenida</label>
                                         <input type="text" name="chatbot_welcome"
-                                               value="{{ $settings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué puedo ayudarte hoy?' }}"
-                                               class="w-full rounded-xl border-gray-300 text-sm">
+                                            value="{{ $settings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué puedo ayudarte hoy?' }}"
+                                            class="w-full rounded-xl border-gray-300 text-sm">
                                     </div>
                                 </div>
 
                                 <div>
                                     <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Base de Conocimiento e Instrucciones del Chatbot</label>
                                     <textarea name="chatbot_context" rows="4"
-                                              placeholder="Describe aquí los servicios de la empresa, horarios, ubicación, tono de atención y reglas para pedir datos de contacto..."
-                                              class="w-full rounded-xl border-gray-300 text-sm">{{ $settings['chatbot_context'] ?? 'Eres el asistente virtual oficial del sitio web. Responde de forma amable, breve y profesional. Si el usuario muestra interés en cotizar o contratar un servicio, pídele su nombre y número de WhatsApp para que un asesor lo contacte.' }}</textarea>
+                                            placeholder="Describe aquí los servicios de la empresa, horarios, ubicación, tono de atención y reglas para pedir datos de contacto..."
+                                            class="w-full rounded-xl border-gray-300 text-sm">{{ $settings['chatbot_context'] ?? 'Eres el asistente virtual oficial del sitio web. Responde de forma amable, breve y profesional. Si el usuario muestra interés en cotizar o contratar un servicio, pídele su nombre y número de WhatsApp para que un asesor lo contacte.' }}</textarea>
                                     <p class="text-[11px] text-gray-500 mt-1">
                                         <i class="fa-solid fa-circle-info text-indigo-500"></i> Además de este texto, el chatbot leerá automáticamente tus Páginas publicadas, Blog y teléfonos oficiales.
                                     </p>
@@ -623,16 +636,14 @@
                         </div>
                     </div>
 
-                    <!-- PESTAÑA 6: PROMPTS IA -->
-                    <div x-show="activeTab === 'prompts'" style="display: none;" class="space-y-6" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 transform scale-95" x-transition:enter-end="opacity-100 transform scale-100">
-                        
+                    <!-- PESTAÑA 10: PROMPTS IA -->
+                    <div x-show="activeTab === 'prompts'" style="display: none;" class="space-y-6">
                         <div class="border-b pb-2">
                             <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark">Instrucciones Base para IA</h3>
                             <p class="text-xs text-gray-500 mt-1">Estas reglas base se combinan automáticamente con tu Tailwind Config, Directorio de Contacto y Turnstile cada vez que generas un módulo o página.</p>
                         </div>
-                        
+
                         <div class="grid grid-cols-1 gap-8">
-                            
                             <div x-data="{ copyText() { navigator.clipboard.writeText($refs.promptPages.value); alert('¡Prompt de Páginas copiado al portapapeles!'); } }">
                                 <div class="flex justify-between items-center mb-2">
                                     <label class="block text-xs font-bold uppercase text-gray-500">Prompt Base para Páginas y Módulos</label>
@@ -662,12 +673,12 @@ REQUISITOS DEL FORMATO:
 - Utiliza etiquetas semánticas (<h2>, <h3>, <p>, <ul>, <strong>).
 - Para acentos visuales utiliza text-brandLight y para títulos text-brandDark." }}</textarea>
                             </div>
-
                         </div>
                     </div>
 
+                    <!-- BOTÓN DE GUARDADO -->
                     <div class="mt-8 pt-6 border-t border-gray-100 flex justify-end">
-                        <button type="submit" class="bg-brandDark hover:bg-brandLight text-white font-bold py-3 px-8 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 flex items-center gap-2">
+                        <button type="submit" class="bg-brandDark hover:bg-brandLight text-white font-bold py-3 px-8 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 flex items-center gap-2">
                             <i class="fa-solid fa-save"></i> Guardar Configuraciones
                         </button>
                     </div>
@@ -682,15 +693,51 @@ REQUISITOS DEL FORMATO:
     <script type="application/json" id="saved-tailwind-script">{!! json_encode($settings['tailwind_config_script'] ?? '') !!}</script>
     <script type="application/json" id="saved-contact-json">{!! $settings['contact_directory_json'] ?? 'null' !!}</script>
     <script type="application/json" id="saved-turnstile-code">{!! json_encode($settings['turnstile_widget_code'] ?? '') !!}</script>
+    <script type="application/json" id="saved-preview-menu">{!! json_encode($previewMenu ?? []) !!}</script>
 
     <script>
-    function brandAndContactSettings() {
+    function settingsWorkspace() {
         const savedTheme = JSON.parse(document.getElementById('saved-theme-json').textContent || 'null');
         const savedScript = JSON.parse(document.getElementById('saved-tailwind-script').textContent || '""');
         const savedContact = JSON.parse(document.getElementById('saved-contact-json').textContent || 'null');
         const savedTurnstile = JSON.parse(document.getElementById('saved-turnstile-code').textContent || '""');
+        const savedMenu = JSON.parse(document.getElementById('saved-preview-menu').textContent || '[]');
+
+        const fallbackMenu = [
+            { title: 'Inicio' },
+            { title: 'Servicios' },
+            { title: 'Soluciones' },
+            { title: 'Blog' },
+            { title: 'Contacto' }
+        ];
 
         return {
+            activeTab: @js(session('active_tab', 'generales')),
+            previewDevice: 'desktop',
+            previewSection: 'all',
+
+            // Identidad & Contacto reactivos
+            siteName: @js($settings['site_name'] ?? ''),
+            siteDescription: @js($settings['site_description'] ?? ''),
+
+            // Asistente IA para Descripción Principal
+            aiDescOpen: false,
+            aiDescTone: 'seo',
+            aiDescInstruction: '',
+            isGeneratingDesc: false,
+            previousDescription: null,
+            aiDescError: '',
+
+
+            contactEmail: @js($settings['contact_email'] ?? ''),
+            whatsappNumber: @js($settings['whatsapp_number'] ?? ''),
+
+            // Logos en vivo
+            headerLogoPreview: @js(!empty($settings['header_logo']) ? asset('storage/' . $settings['header_logo']) : ''),
+            footerLogoPreview: @js(!empty($settings['footer_logo']) ? asset('storage/' . $settings['footer_logo']) : ''),
+            previewMenuItems: (Array.isArray(savedMenu) && savedMenu.length) ? savedMenu : fallbackMenu,
+
+            // Diseño / IA
             giro: '',
             giroPersonalizado: '',
             isGenerating: false,
@@ -702,8 +749,35 @@ REQUISITOS DEL FORMATO:
                 font: 'Plus Jakarta Sans'
             },
             tailwindScript: savedScript,
+
+            // Encabezado
+            header: {
+                variant: @js($settings['header_variant'] ?? 'default'),
+                logo_size: @js($settings['header_logo_size'] ?? 'h-10'),
+                bg: @js($settings['header_bg'] ?? 'glass'),
+                sticky: @js(($settings['header_sticky'] ?? '1') === '1'),
+                topbar_enabled: @js(($settings['header_topbar_enabled'] ?? '0') === '1'),
+                topbar_text: @js($settings['header_topbar_text'] ?? ''),
+                show_cta: @js(($settings['header_show_cta'] ?? '1') === '1'),
+                cta_text: @js($settings['header_cta_text'] ?? 'Cotizar por WhatsApp'),
+                cta_url: @js($settings['header_cta_url'] ?? ''),
+                cta_style: @js($settings['header_cta_style'] ?? 'brand_dark'),
+            },
+
+            // Pie de Página
+            footer: {
+                variant: @js($settings['footer_variant'] ?? 'default'),
+                bg: @js($settings['footer_bg'] ?? 'dark'),
+                logo_size: @js($settings['footer_logo_size'] ?? 'h-10'),
+                show_socials: @js(($settings['footer_show_socials'] ?? '1') === '1'),
+                show_contact: @js(($settings['footer_show_contact'] ?? '1') === '1'),
+                description: @js($settings['footer_description'] ?? ''),
+                copyright: @js($settings['footer_copyright'] ?? ''),
+            },
+
+            // Directorio de Contacto y Turnstile
             phones: (savedContact && savedContact.phones && savedContact.phones.length) ? savedContact.phones : [
-                { label: 'Ventas / Principal', number: '{{ $settings['whatsapp_number'] ?? '' }}', is_whatsapp: true, is_call: true }
+                { label: 'Ventas / Principal', number: @js($settings['whatsapp_number'] ?? ''), is_whatsapp: true, is_call: true }
             ],
             socials: (savedContact && savedContact.socials && savedContact.socials.length) ? savedContact.socials : [
                 { network: 'Facebook', url: '' },
@@ -715,6 +789,103 @@ REQUISITOS DEL FORMATO:
                 if (!this.tailwindScript || this.tailwindScript.trim() === '') {
                     this.buildTailwindScript();
                 }
+                this.loadPreviewFont();
+            },
+
+            switchTab(tab) {
+                this.activeTab = tab;
+                if (tab === 'diseno') this.previewSection = 'all';
+                if (tab === 'encabezado') this.previewSection = 'header';
+                if (tab === 'pie_pagina') this.previewSection = 'footer';
+            },
+
+            loadPreviewFont() {
+                const fontName = this.theme.font || 'Plus Jakarta Sans';
+                const href = `https://fonts.googleapis.com/css2?family=${fontName.replace(/ /g, '+')}:wght@400;500;600;700;800;900&display=swap`;
+                let link = document.getElementById('live-preview-google-font');
+                if (!link) {
+                    link = document.createElement('link');
+                    link.id = 'live-preview-google-font';
+                    link.rel = 'stylesheet';
+                    document.head.appendChild(link);
+                }
+                if (link.href !== href) {
+                    link.href = href;
+                }
+            },
+
+            previewImage(event, targetProp) {
+                const file = event.target.files[0];
+                if (file) {
+                    this[targetProp] = URL.createObjectURL(file);
+                }
+            },
+
+            logoPixelHeight(sizeClass) {
+                const map = { 'h-9': 24, 'h-10': 28, 'h-12': 34, 'h-14': 38, 'h-16': 44, 'h-20': 48 };
+                return map[sizeClass] || 28;
+            },
+
+            headerStyles() {
+                switch (this.header.bg) {
+                    case 'brand_dark':
+                        return { bg: this.theme.brandDark, text: 'rgba(255,255,255,0.85)', heading: '#FFFFFF', border: 'rgba(255,255,255,0.12)' };
+                    case 'brand_bg':
+                        return { bg: this.theme.brandBg, text: this.theme.brandGray, heading: this.theme.brandDark, border: 'rgba(0,0,0,0.08)' };
+                    case 'white':
+                        return { bg: '#FFFFFF', text: this.theme.brandGray, heading: this.theme.brandDark, border: '#E5E7EB' };
+                    default: // glass
+                        return { bg: 'rgba(255,255,255,0.92)', text: this.theme.brandGray, heading: this.theme.brandDark, border: '#F3F4F6' };
+                }
+            },
+
+            ctaButtonStyle() {
+                if (this.header.cta_style === 'whatsapp') {
+                    return 'background-color: #16A34A; color: #FFFFFF;';
+                }
+                if (this.header.cta_style === 'brand_light') {
+                    return `background-color: ${this.theme.brandLight}; color: #FFFFFF;`;
+                }
+                return `background-color: ${this.theme.brandDark}; color: #FFFFFF;`;
+            },
+
+            footerStyles() {
+                switch (this.footer.bg) {
+                    case 'brand_dark':
+                        return { bg: this.theme.brandDark, text: 'rgba(255,255,255,0.78)', heading: '#FFFFFF', border: 'rgba(255,255,255,0.12)', chipBg: 'rgba(255,255,255,0.12)', chipText: '#FFFFFF' };
+                    case 'brand_light':
+                        return { bg: this.theme.brandLight, text: '#0F172A', heading: '#020617', border: 'rgba(2,6,23,0.14)', chipBg: 'rgba(2,6,23,0.10)', chipText: '#020617' };
+                    case 'brand_bg':
+                        return { bg: this.theme.brandBg, text: '#4B5563', heading: '#111827', border: '#E5E7EB', chipBg: 'rgba(17,24,39,0.08)', chipText: '#1F2937' };
+                    case 'white':
+                        return { bg: '#FFFFFF', text: '#4B5563', heading: '#111827', border: '#E5E7EB', chipBg: '#F3F4F6', chipText: '#1F2937' };
+                    default: // dark
+                        return { bg: '#111827', text: '#9CA3AF', heading: '#FFFFFF', border: '#1F2937', chipBg: '#1F2937', chipText: '#D1D5DB' };
+                }
+            },
+
+            activeSocials() {
+                const filled = this.socials.filter(s => s.url && s.url.trim() !== '');
+                if (filled.length) return filled;
+                return [
+                    { network: 'Facebook', url: '#' },
+                    { network: 'Instagram', url: '#' },
+                    { network: 'TikTok', url: '#' }
+                ];
+            },
+
+            socialIcon(network) {
+                const map = {
+                    'Facebook': 'fa-brands fa-facebook-f',
+                    'Instagram': 'fa-brands fa-instagram',
+                    'TikTok': 'fa-brands fa-tiktok',
+                    'YouTube': 'fa-brands fa-youtube',
+                    'LinkedIn': 'fa-brands fa-linkedin-in',
+                    'X / Twitter': 'fa-brands fa-x-twitter',
+                    'Spotify': 'fa-brands fa-spotify',
+                    'Google Maps': 'fa-solid fa-location-dot',
+                };
+                return map[network] || 'fa-solid fa-globe';
             },
 
             async generarConfiguracionIA() {
@@ -747,6 +918,7 @@ REQUISITOS DEL FORMATO:
                         this.theme.font = json.data.font;
 
                         this.buildTailwindScript();
+                        this.loadPreviewFont();
                     } else {
                         alert(json.message || 'No se pudo generar la paleta con IA.');
                     }
@@ -758,6 +930,49 @@ REQUISITOS DEL FORMATO:
                 }
             },
 
+            async generarDescripcionIA() {
+    this.isGeneratingDesc = true;
+    this.aiDescError = '';
+
+    try {
+        const res = await fetch('{{ route('admin.settings.generate-description') }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                site_name: this.siteName,
+                current_description: this.siteDescription,
+                tone: this.aiDescTone,
+                instruction: this.aiDescInstruction
+            })
+        });
+
+        const json = await res.json();
+
+        if (res.ok && json.status === 'success' && json.data?.description) {
+            this.previousDescription = this.siteDescription;
+            this.siteDescription = json.data.description;
+        } else {
+            this.aiDescError = json.message || 'No se pudo generar la descripción con IA.';
+        }
+    } catch (e) {
+        console.error(e);
+        this.aiDescError = 'Ocurrió un error de conexión con el servidor.';
+    } finally {
+        this.isGeneratingDesc = false;
+    }
+},
+
+undoDescription() {
+    if (this.previousDescription !== null) {
+        this.siteDescription = this.previousDescription;
+        this.previousDescription = null;
+    }
+},
+
             buildTailwindScript() {
                 const fontUrlName = this.theme.font.replace(/ /g, '+');
                 this.tailwindScript = `<link href="https://fonts.googleapis.com/css2?family=${fontUrlName}:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">\n<script>\n    tailwind.config = {\n        theme: {\n            extend: {\n                fontFamily: {\n                    sans: ['"${this.theme.font}"', 'Inter', 'sans-serif'],\n                },\n                colors: {\n                    brandDark: '${this.theme.brandDark}',\n                    brandLight: '${this.theme.brandLight}',\n                    brandGray: '${this.theme.brandGray}',\n                    brandBg: '${this.theme.brandBg}',\n                }\n            }\n        }\n    }\n<\/script>`;
@@ -765,9 +980,8 @@ REQUISITOS DEL FORMATO:
 
             syncMainWhatsapp() {
                 const firstWa = this.phones.find(p => p.is_whatsapp && p.number.trim() !== '');
-                const mainInput = document.getElementById('main_whatsapp_number');
-                if (firstWa && mainInput) {
-                    mainInput.value = firstWa.number.replace(/[^0-9]/g, '');
+                if (firstWa) {
+                    this.whatsappNumber = firstWa.number.replace(/[^0-9]/g, '');
                 }
             },
 

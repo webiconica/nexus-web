@@ -14,26 +14,26 @@
 
     <!-- Modal Principal -->
     <div x-show="open" style="display: none;"
-         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div @click.away="if(!loading && !libraryOpen) open = false"
-             class="bg-white rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl border border-gray-100 space-y-6 max-h-[92vh] overflow-y-auto">
+         @click.self="if(!loading && !libraryOpen) open = false"
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+        <div class="bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full p-4 sm:p-6 md:p-8 shadow-2xl border border-gray-100 space-y-5 sm:space-y-6 max-h-[94dvh] sm:max-h-[92dvh] overflow-y-auto">
 
             <!-- Encabezado -->
-            <div class="flex items-center justify-between border-b border-gray-100 pb-4 sticky top-0 bg-white z-10">
-                <div class="flex items-center gap-3">
-                    <span class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-lg">
+            <div class="flex items-center justify-between gap-3 border-b border-gray-100 pb-3 sm:pb-4 sticky top-0 bg-white z-10">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="hidden sm:flex w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 items-center justify-center text-lg shrink-0">
                         <i class="fa-solid fa-robot"></i>
                     </span>
-                    <div>
-                        <h3 class="text-lg font-black text-gray-900">
+                    <div class="min-w-0">
+                        <h3 class="text-base sm:text-lg font-black text-gray-900 truncate">
                             {{ ($module ?? 'posts') === 'pages' ? 'Constructor Guiado de Páginas con IA' : 'Asistente de Redacción de Blog con IA' }}
                         </h3>
-                        <p class="text-xs text-gray-500">
+                        <p class="text-[11px] sm:text-xs text-gray-500">
                             {{ ($module ?? 'posts') === 'pages' ? 'Parte de una plantilla rápida y combina libremente cualquier bloque adicional.' : 'Define el tema, enfoque editorial y elementos de tu entrada.' }}
                         </p>
                     </div>
                 </div>
-                <button type="button" @click="open = false" :disabled="loading" class="text-gray-400 hover:text-gray-700 p-1">
+                <button type="button" @click="open = false" :disabled="loading" class="text-gray-400 hover:text-gray-700 p-1 shrink-0">
                     <i class="fa-solid fa-xmark text-xl"></i>
                 </button>
             </div>
@@ -119,7 +119,7 @@
 
                 <!-- BLOQUES ACTUALMENTE ACTIVOS EN LA PÁGINA -->
                 <div class="space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <h4 class="text-xs font-black uppercase tracking-wider text-indigo-950">
                             <i class="fa-solid fa-layer-group mr-1.5 text-indigo-600"></i>
                             Bloques incluidos en tu página (<span x-text="form.blocks.length"></span>)
@@ -203,7 +203,7 @@
                 <!-- 1. SERVICIOS / ELEMENTOS ESPECÍFICOS -->
                 <div x-show="hasBlock('services_grid') || hasBlock('tabs_services') || hasBlock('bento_grid')" style="display: none;"
                      class="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-200 space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-[11px] font-bold uppercase text-emerald-900">
                             <i class="fa-solid fa-briefcase mr-1"></i> Servicios o Elementos a destacar (Opcional)
                         </span>
@@ -225,7 +225,7 @@
                 <!-- 2. RUTA PASO A PASO -->
                 <div x-show="hasBlock('steps_timeline')" style="display: none;"
                      class="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-200 space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-[11px] font-bold uppercase text-emerald-900">
                             <i class="fa-solid fa-route mr-1"></i> Pasos de la Ruta / Proceso (Opcional)
                         </span>
@@ -247,7 +247,7 @@
                 <!-- 3. TABLA DE PRECIOS / PRODUCTOS -->
                 <div x-show="hasBlock('pricing_table')" style="display: none;"
                      class="p-4 bg-amber-50/60 rounded-2xl border border-amber-200 space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-[11px] font-bold uppercase text-amber-900">
                             <i class="fa-solid fa-tags mr-1"></i> Productos / Paquetes y Precios
                         </span>
@@ -270,7 +270,7 @@
                 <!-- 4. PREGUNTAS FRECUENTES (FAQ) -->
                 <div x-show="hasBlock('faq_accordion')" style="display: none;"
                      class="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-200 space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-[11px] font-bold uppercase text-indigo-900">
                             <i class="fa-solid fa-circle-question mr-1"></i> Preguntas Frecuentes para el Acordeón (Opcional)
                         </span>
@@ -292,7 +292,7 @@
                 <!-- 5. EQUIPO / ESPECIALISTAS -->
                 <div x-show="hasBlock('team_credentials')" style="display: none;"
                      class="p-4 bg-slate-100 rounded-2xl border border-slate-300 space-y-2.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-[11px] font-bold uppercase text-slate-800">
                             <i class="fa-solid fa-user-tie mr-1"></i> Especialistas o Miembros del Equipo (Opcional)
                         </span>
@@ -348,28 +348,74 @@
             </div>
             @endif
 
-            <!-- 3. SELECTOR DE IMÁGENES DE LA BIBLIOTECA -->
+            <!-- 3. SELECTOR DE IMÁGENES (EDITABLE CON UBICACIÓN / INSTRUCCIÓN) -->
             <div class="bg-indigo-50/60 p-4 rounded-2xl border border-indigo-100 space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <span class="block text-xs font-bold uppercase text-indigo-900">Imágenes de la Biblioteca (Opcional)</span>
-                        <span class="text-[11px] text-indigo-700">La IA insertará estas fotos dentro del diseño HTML generado.</span>
+                        <span class="block text-xs font-bold uppercase text-indigo-900">Imágenes para el Contenido (Opcional)</span>
+                        <span class="text-[11px] text-indigo-700">Elige de la biblioteca o pega una URL y luego indica en qué sección colocar cada foto.</span>
                     </div>
                     <button type="button" @click="openLibrary()"
-                            class="px-3 py-1.5 bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                            class="px-3 py-1.5 bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5 shrink-0">
                         <i class="fa-solid fa-images"></i>
-                        <span x-text="form.selected_images.length > 0 ? 'Agregar / Editar (' + form.selected_images.length + ')' : 'Elegir Imágenes'"></span>
+                        <span x-text="form.images.length > 0 ? 'Biblioteca (' + form.images.length + ')' : 'Elegir de Biblioteca'"></span>
                     </button>
                 </div>
 
-                <template x-if="form.selected_images.length > 0">
-                    <div class="flex flex-wrap gap-2.5 pt-1">
-                        <template x-for="(imgUrl, idx) in form.selected_images" :key="imgUrl">
-                            <div class="relative group w-16 h-16 rounded-xl overflow-hidden border-2 border-indigo-400 shadow-sm bg-white">
-                                <img :src="imgUrl" class="w-full h-full object-cover">
+                <!-- Agregar imagen manual por URL -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <input type="url" x-model="newImageUrl" placeholder="Pega URL de imagen (https://...)"
+                           @keydown.enter.prevent="addImage(newImageUrl, newImageNote)"
+                           class="sm:col-span-5 rounded-xl border-indigo-200 bg-white text-xs focus:border-indigo-500 focus:ring-indigo-500">
+                    <input type="text" x-model="newImageNote" placeholder="Dónde ponerla (ej. Hero derecha, Galería)"
+                           @keydown.enter.prevent="addImage(newImageUrl, newImageNote)"
+                           class="sm:col-span-5 rounded-xl border-indigo-200 bg-white text-xs focus:border-indigo-500 focus:ring-indigo-500">
+                    <button type="button" @click="addImage(newImageUrl, newImageNote)"
+                            class="sm:col-span-2 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition">
+                        + Agregar
+                    </button>
+                </div>
+
+                <!-- Lista editable de imágenes seleccionadas -->
+                <template x-if="form.images.length > 0">
+                    <div class="space-y-2 pt-1">
+                        <template x-for="(img, idx) in form.images" :key="img._uid">
+                            <div class="p-3 bg-white rounded-xl border border-indigo-200 flex flex-col sm:flex-row sm:items-start gap-3 shadow-sm">
+                                <div class="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
+                                    <div class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border border-indigo-200 bg-gray-50 shrink-0">
+                                        <img :src="img.url" alt="Vista previa" class="w-full h-full object-cover">
+                                        <span class="absolute bottom-0.5 left-0.5 px-1.5 py-0.5 rounded bg-indigo-700/90 text-white text-[9px] font-bold leading-none"
+                                              x-text="'#' + (idx + 1)"></span>
+                                    </div>
+                                    <button type="button" @click="removeSelectedImage(idx)"
+                                            class="sm:hidden inline-flex items-center gap-1 text-red-600 bg-red-50 px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
+                                        <i class="fa-solid fa-trash-can"></i> Quitar
+                                    </button>
+                                </div>
+
+                                <div class="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-12 gap-2">
+                                    <div class="md:col-span-6">
+                                        <label class="block text-[10px] font-bold uppercase text-indigo-900 mb-1">
+                                            Ubicación / Instrucción en el contenido
+                                        </label>
+                                        <input type="text" x-model="img.note"
+                                               placeholder="Ej. Fondo del Hero, Tarjeta 1, Galería..."
+                                               class="w-full rounded-lg border-gray-300 text-xs focus:border-indigo-500 focus:ring-indigo-500">
+                                    </div>
+                                    <div class="md:col-span-6">
+                                        <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                                            URL de la imagen
+                                        </label>
+                                        <input type="url" x-model="img.url"
+                                               placeholder="https://..."
+                                               class="w-full rounded-lg border-gray-300 text-xs font-mono text-gray-600 focus:border-indigo-500 focus:ring-indigo-500">
+                                    </div>
+                                </div>
+
                                 <button type="button" @click="removeSelectedImage(idx)"
-                                        class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center opacity-90 hover:opacity-100 shadow">
-                                    <i class="fa-solid fa-xmark"></i>
+                                        class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition shrink-0 sm:mt-5"
+                                        title="Quitar imagen">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
                                 </button>
                             </div>
                         </template>
@@ -377,7 +423,73 @@
                 </template>
             </div>
 
-            <!-- 4. QUÉ GENERAR EN EL FORMULARIO -->
+            <!-- 4. VIDEOS DE YOUTUBE (EDITABLE CON TÍTULO / UBICACIÓN) -->
+            <div class="bg-rose-50/50 p-4 rounded-2xl border border-rose-200/80 space-y-3">
+                <div>
+                    <span class="block text-xs font-bold uppercase text-rose-950">
+                        <i class="fa-brands fa-youtube text-red-600 mr-1"></i> Videos de YouTube para Incrustar (Opcional)
+                    </span>
+                    <span class="text-[11px] text-rose-800/80">Agrega enlaces de YouTube y especifica en qué parte del contenido colocarlos (o en una galería de videos).</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <input type="url" x-model="newVideoUrl" placeholder="https://www.youtube.com/watch?v=..."
+                           @keydown.enter.prevent="addVideo()"
+                           class="sm:col-span-5 rounded-xl border-rose-200 bg-white text-xs focus:border-rose-500 focus:ring-rose-500">
+                    <input type="text" x-model="newVideoTitle" placeholder="Título o dónde colocarlo (ej. Hero, Galería)"
+                           @keydown.enter.prevent="addVideo()"
+                           class="sm:col-span-5 rounded-xl border-rose-200 bg-white text-xs focus:border-rose-500 focus:ring-rose-500">
+                    <button type="button" @click="addVideo()"
+                            class="sm:col-span-2 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition">
+                        + Agregar
+                    </button>
+                </div>
+
+                <template x-if="form.videos.length > 0">
+                    <div class="space-y-2 pt-1">
+                        <template x-for="(vid, idx) in form.videos" :key="vid._uid">
+                            <div class="p-3 bg-white rounded-xl border border-rose-200 flex flex-col sm:flex-row sm:items-start gap-3 shadow-sm">
+                                <div class="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
+                                    <div class="w-10 h-10 rounded-xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 sm:mt-4">
+                                        <i class="fa-brands fa-youtube text-lg"></i>
+                                    </div>
+                                    <button type="button" @click="form.videos.splice(idx, 1)"
+                                            class="sm:hidden inline-flex items-center gap-1 text-red-600 bg-red-50 px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
+                                        <i class="fa-solid fa-trash-can"></i> Quitar
+                                    </button>
+                                </div>
+
+                                <div class="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-12 gap-2">
+                                    <div class="md:col-span-6">
+                                        <label class="block text-[10px] font-bold uppercase text-rose-900 mb-1">
+                                            Título / Ubicación en el contenido
+                                        </label>
+                                        <input type="text" x-model="vid.title"
+                                               placeholder="Ej. Video presentación en Nosotros, Galería #1..."
+                                               class="w-full rounded-lg border-gray-300 text-xs focus:border-rose-500 focus:ring-rose-500">
+                                    </div>
+                                    <div class="md:col-span-6">
+                                        <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                                            URL del video (YouTube)
+                                        </label>
+                                        <input type="url" x-model="vid.url"
+                                               placeholder="https://www.youtube.com/watch?v=..."
+                                               class="w-full rounded-lg border-gray-300 text-xs font-mono text-gray-600 focus:border-rose-500 focus:ring-rose-500">
+                                    </div>
+                                </div>
+
+                                <button type="button" @click="form.videos.splice(idx, 1)"
+                                        class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition shrink-0 sm:mt-5"
+                                        title="Quitar video">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+
+            <!-- 5. QUÉ GENERAR EN EL FORMULARIO -->
             <div class="bg-gray-50 p-4 rounded-2xl border border-gray-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label class="flex items-center gap-2.5 cursor-pointer">
                     <input type="checkbox" x-model="form.generate_content" class="rounded text-indigo-600 focus:ring-indigo-500">
@@ -401,7 +513,7 @@
             </template>
 
             <!-- Botones -->
-            <div class="flex justify-end gap-3 pt-2">
+            <div class="flex flex-wrap justify-end gap-3 pt-2">
                 <button type="button" @click="open = false" :disabled="loading"
                         class="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition">
                     Cancelar
@@ -418,24 +530,25 @@
 
     <!-- Sub-Modal: Selector Visual de Biblioteca de Medios -->
     <div x-show="libraryOpen" style="display: none;"
-         class="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <div @click.away="libraryOpen = false"
-             class="bg-white rounded-3xl max-w-4xl w-full h-[78vh] flex flex-col overflow-hidden shadow-2xl border border-gray-200">
+         @click.self.stop="libraryOpen = false"
+         class="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+        <div @click.stop
+             class="bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full h-[86dvh] sm:h-[78dvh] flex flex-col overflow-hidden shadow-2xl border border-gray-200">
 
-            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50">
+            <div class="px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 bg-gray-50 shrink-0">
                 <div>
-                    <h4 class="text-sm font-black uppercase tracking-wider text-gray-900">
+                    <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900">
                         <i class="fa-solid fa-images text-indigo-600 mr-1.5"></i> Seleccionar Imágenes para el Contenido
                     </h4>
-                    <p class="text-xs text-gray-500">Haz clic sobre una o varias imágenes para marcarlas.</p>
+                    <p class="text-[11px] sm:text-xs text-gray-500">Al pulsar Listo podrás indicar en qué parte colocar cada foto.</p>
                 </div>
-                <button type="button" @click="libraryOpen = false"
+                <button type="button" @click.stop="libraryOpen = false"
                         class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition">
-                    Listo (<span x-text="form.selected_images.length"></span> seleccionadas)
+                    Listo (<span x-text="form.images.length"></span> seleccionadas)
                 </button>
             </div>
 
-            <div class="flex-1 overflow-y-auto p-6 bg-gray-50/50">
+            <div class="flex-1 overflow-y-auto p-3 sm:p-6 bg-gray-50/50">
                 <div x-show="loadingLibrary" class="text-center py-16 text-gray-400">
                     <i class="fa-solid fa-spinner fa-spin text-3xl mb-3"></i>
                     <p class="text-xs font-semibold">Cargando imágenes de tu biblioteca...</p>
@@ -447,9 +560,9 @@
                 </div>
 
                 <div x-show="!loadingLibrary && libraryImages.length > 0"
-                     class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
+                     class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
                     <template x-for="item in libraryImages" :key="item.url">
-                        <div @click="toggleImageSelection(item.url)"
+                        <div @click.stop="toggleImageSelection(item.url)"
                              :class="isImageSelected(item.url) ? 'ring-4 ring-indigo-600 border-indigo-600' : 'border-gray-200 hover:border-indigo-400'"
                              class="cursor-pointer bg-white rounded-2xl border overflow-hidden shadow-sm transition relative group">
                             <div class="aspect-square bg-gray-100 relative">
@@ -504,6 +617,10 @@ function aiContentAssistant(moduleName, defaultModel) {
         loadingLibrary: false,
         libraryImages: [],
         activePreset: 'servicios',
+        newImageUrl: '',
+        newImageNote: '',
+        newVideoUrl: '',
+        newVideoTitle: '',
         form: {
             module: moduleName,
             topic: '',
@@ -513,7 +630,8 @@ function aiContentAssistant(moduleName, defaultModel) {
             generate_content: true,
             generate_meta: true,
             generate_image: false,
-            selected_images: [],
+            images: [],
+            videos: [],
             blocks: moduleName === 'pages' ? ['hero_split', 'services_grid', 'steps_timeline', 'faq_accordion', 'contact_crm'] : [],
             services_list: [
                 { name: '', desc: '' },
@@ -537,6 +655,9 @@ function aiContentAssistant(moduleName, defaultModel) {
             ],
             post_style: 'guia_practica',
             post_extras: ['summary_box', 'cta_banner'],
+        },
+        makeUid(prefix) {
+            return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
         },
         applyPreset(preset) {
             this.activePreset = preset;
@@ -602,18 +723,42 @@ function aiContentAssistant(moduleName, defaultModel) {
             }
         },
         isImageSelected(url) {
-            return this.form.selected_images.includes(url);
+            return this.form.images.some(i => (i.url || '').trim() === url);
         },
         toggleImageSelection(url) {
-            const idx = this.form.selected_images.indexOf(url);
+            const idx = this.form.images.findIndex(i => (i.url || '').trim() === url);
             if (idx > -1) {
-                this.form.selected_images.splice(idx, 1);
+                this.form.images.splice(idx, 1);
             } else {
-                this.form.selected_images.push(url);
+                this.addImage(url, '');
             }
         },
+        addImage(url, note) {
+            const clean = (url || '').trim();
+            if (!clean) return;
+            if (!this.form.images.some(i => (i.url || '').trim() === clean)) {
+                this.form.images.push({
+                    _uid: this.makeUid('img'),
+                    url: clean,
+                    note: (note || '').trim()
+                });
+            }
+            this.newImageUrl = '';
+            this.newImageNote = '';
+        },
         removeSelectedImage(index) {
-            this.form.selected_images.splice(index, 1);
+            this.form.images.splice(index, 1);
+        },
+        addVideo() {
+            const clean = (this.newVideoUrl || '').trim();
+            if (!clean) return;
+            this.form.videos.push({
+                _uid: this.makeUid('vid'),
+                url: clean,
+                title: (this.newVideoTitle || '').trim()
+            });
+            this.newVideoUrl = '';
+            this.newVideoTitle = '';
         },
         setFieldValue(selectors, value) {
             if (value === undefined || value === null) return;
@@ -639,6 +784,21 @@ function aiContentAssistant(moduleName, defaultModel) {
             this.loading = true;
             this.errorMsg = '';
 
+            const validImages = this.form.images
+                .map(i => ({ url: (i.url || '').trim(), note: (i.note || '').trim() }))
+                .filter(i => i.url !== '');
+
+            const validVideos = this.form.videos
+                .map(v => ({ url: (v.url || '').trim(), title: (v.title || '').trim() }))
+                .filter(v => v.url !== '');
+
+            const payload = {
+                ...this.form,
+                selected_images: validImages.map(i => i.url),
+                selected_images_meta: validImages,
+                selected_videos: validVideos,
+            };
+
             try {
                 const res = await fetch('{{ route('admin.ai.generate') }}', {
                     method: 'POST',
@@ -647,7 +807,7 @@ function aiContentAssistant(moduleName, defaultModel) {
                         'X-CSRF-TOKEN': '{{ csrf_token() }}',
                         'Accept': 'application/json'
                     },
-                    body: JSON.stringify(this.form)
+                    body: JSON.stringify(payload)
                 });
 
                 const json = await res.json();
@@ -666,24 +826,15 @@ function aiContentAssistant(moduleName, defaultModel) {
                     if (window.editor && typeof window.editor.setValue === 'function') {
                         window.editor.setValue(d.content);
                     }
-                    // Notificar al Constructor Modular para que separe automáticamente los bloques generados
                     window.dispatchEvent(new CustomEvent('ai-full-page-generated', { detail: { html: d.content } }));
                 }
-                /*
-                if (d.content) {
-                    this.setFieldValue(['[name="content"]', '#content', '#code-editor'], d.content);
-                    if (window.editor && typeof window.editor.setValue === 'function') {
-                        window.editor.setValue(d.content);
-                    }
-                }
-                    */
 
                 if (d.slug) this.setFieldValue(['[name="slug"]', '#slug'], d.slug);
                 if (d.meta_title) this.setFieldValue(['[name="meta_title"]', '#meta_title'], d.meta_title);
                 if (d.meta_description) this.setFieldValue(['[name="meta_description"]', '#meta_description'], d.meta_description);
                 if (d.meta_keywords) this.setFieldValue(['[name="meta_keywords"]', '#meta_keywords'], d.meta_keywords);
 
-                const coverUrl = d.image_url || (this.form.selected_images.length > 0 ? this.form.selected_images[0] : null);
+                const coverUrl = d.image_url || (validImages.length > 0 ? validImages[0].url : null);
                 if (coverUrl) {
                     this.setFieldValue([
                         '[name="featured_image"]',
