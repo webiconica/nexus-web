@@ -15,6 +15,7 @@ class MenuController extends Controller
     public function index()
     {
         $menuItems = MenuItem::whereNull('parent_id')
+            ->orderBy('location', 'asc')
             ->orderBy('sort_order', 'asc')
             ->with('children')
             ->get();
@@ -31,6 +32,7 @@ class MenuController extends Controller
         $tenantId = TenantContext::id();
 
         $validated = $request->validate([
+            'location'  => 'required|in:header,footer',
             'title'     => 'required|string|max:100',
             'url'       => 'required|string|max:255',
             'target'    => 'required|in:_self,_blank',
@@ -44,8 +46,9 @@ class MenuController extends Controller
         ]);
 
         $validated['is_button'] = $request->has('is_button');
-        $validated['location'] = 'header';
-        $validated['sort_order'] = (int) MenuItem::where('parent_id', $request->parent_id)->max('sort_order') + 1;
+        $validated['sort_order'] = (int) MenuItem::where('location', $validated['location'])
+            ->where('parent_id', $request->parent_id)
+            ->max('sort_order') + 1;
 
         MenuItem::create($validated);
 
@@ -59,6 +62,7 @@ class MenuController extends Controller
         $tenantId = TenantContext::id();
 
         $validated = $request->validate([
+            'location'  => 'required|in:header,footer',
             'title'     => 'required|string|max:100',
             'url'       => 'required|string|max:255',
             'target'    => 'required|in:_self,_blank',

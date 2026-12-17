@@ -98,13 +98,15 @@ class MenuItem extends Model
     /**
      * Limpia todas las variantes de caché del menú para el tenant activo.
      */
-    public static function clearCache(?int $tenantId = null): void
+    public static function clearCache($tenantId = null): void
     {
-        $tenantId = $tenantId ?? TenantContext::id();
+        $tenantId = $tenantId ?? \App\Services\TenantContext::id();
 
-        Cache::forget('header_menu_tree');
-        Cache::forget("header_menu_tree_tenant_{$tenantId}");
-        Cache::forget("header_menu_tree_tenant_{$tenantId}_preview");
+        foreach (['header', 'footer'] as $loc) {
+            Cache::forget("{$loc}_menu_tree");
+            Cache::forget("{$loc}_menu_tree_tenant_{$tenantId}");
+            Cache::forget("{$loc}_menu_tree_tenant_{$tenantId}_preview");
+        }
     }
 
     // Limpia la caché automáticamente al crear, actualizar o borrar

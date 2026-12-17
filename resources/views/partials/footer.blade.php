@@ -18,6 +18,8 @@
     $footerCopyright   = trim((string) ($globalSettings['footer_copyright'] ?? ''))
         ?: ('© ' . date('Y') . ' ' . $siteName . '. Todos los derechos reservados.');
 
+    $linksFooter       = !empty($footerMenu) ? $footerMenu : ($headerMenu ?? []);
+
     $contactEmail      = trim((string) ($globalSettings['contact_email'] ?? ''));
     $rawWhatsapp       = trim((string) ($globalSettings['whatsapp_number'] ?? ''));
 
@@ -102,7 +104,7 @@
                 </a>
 
                 <nav class="flex flex-wrap items-center justify-center gap-6 text-sm font-medium">
-                    @foreach($headerMenu ?? [] as $item)
+                    @foreach($linksFooter as $item)
                         <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
                             {{ $item['title'] }}
                         </a>
@@ -138,7 +140,7 @@
                 @endif
 
                 <nav class="flex flex-wrap items-center justify-center gap-6 text-sm font-semibold">
-                    @foreach($headerMenu ?? [] as $item)
+                    @foreach($linksFooter as $item)
                         <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
                             {{ $item['title'] }}
                         </a>
@@ -209,7 +211,7 @@
                 <div class="md:col-span-3 space-y-3">
                     <h4 class="text-xs font-bold uppercase tracking-widest {{ $themeStyles['heading'] }}">Navegación</h4>
                     <ul class="space-y-2.5 text-sm">
-                        @foreach($headerMenu ?? [] as $item)
+                        @foreach($linksFooter as $item)
                             <li>
                                 <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
                                     {{ $item['title'] }}

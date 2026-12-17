@@ -29,17 +29,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        View::composer('*', function ($view) {
-            $tenantId = TenantContext::id();
+        View::composer('*', function ($view) {$tenantId = TenantContext::id();
 
             if (Schema::hasTable('settings')) {
                 $globalSettings = Cache::remember("global_settings_tenant_{$tenantId}", 60 * 60 * 24, function () {
                     return Setting::pluck('value', 'key')->toArray();
                 });
-                $view->with('globalSettings', $globalSettings);
+                $view->with('globalSettings',$globalSettings);
             }
 
             $previewSuffix = request()->route('tenantSlug') ? '_preview' : '';
+
             $headerMenu = Cache::remember("header_menu_tree_tenant_{$tenantId}{$previewSuffix}", 60 * 60 * 24, function () {
                 if (Schema::hasTable('menu_items')) {
                     return MenuItem::getTree('header');
@@ -84,7 +84,16 @@ class AppServiceProvider extends ServiceProvider
                 ];
             });
 
-            $view->with('headerMenu', $headerMenu);
+            $footerMenu = Cache::remember("footer_menu_tree_tenant_{$tenantId}{$previewSuffix}", 60 * 60 * 24, function () {
+                if (Schema::hasTable('menu_items')) {
+                    return MenuItem::getTree('footer');
+                }
+
+                return [];
+            });
+
+            $view->with('headerMenu',$headerMenu);
+            $view->with('footerMenu',$footerMenu);
         });
     }
 }
