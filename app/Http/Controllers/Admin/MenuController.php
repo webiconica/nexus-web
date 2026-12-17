@@ -8,7 +8,6 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Services\TenantContext;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 
 class MenuController extends Controller
@@ -50,8 +49,7 @@ class MenuController extends Controller
 
         MenuItem::create($validated);
 
-        Cache::forget('header_menu_tree');
-        Cache::forget("header_menu_tree_tenant_{$tenantId}");
+        MenuItem::clearCache($tenantId);
 
         return redirect()->route('admin.menu.index')->with('success', 'Elemento añadido al menú correctamente.');
     }
@@ -70,8 +68,7 @@ class MenuController extends Controller
         $validated['is_button'] = $request->has('is_button');
         $menuItem->update($validated);
 
-        Cache::forget('header_menu_tree');
-        Cache::forget("header_menu_tree_tenant_{$tenantId}");
+        MenuItem::clearCache($tenantId);
 
         return redirect()->route('admin.menu.index')->with('success', 'Elemento actualizado correctamente.');
     }
@@ -82,8 +79,7 @@ class MenuController extends Controller
 
         $menuItem->delete();
 
-        Cache::forget('header_menu_tree');
-        Cache::forget("header_menu_tree_tenant_{$tenantId}");
+        MenuItem::clearCache($tenantId);
 
         return redirect()->route('admin.menu.index')->with('success', 'Elemento eliminado del menú.');
     }
@@ -106,8 +102,7 @@ class MenuController extends Controller
             ]);
         }
 
-        Cache::forget('header_menu_tree');
-        Cache::forget("header_menu_tree_tenant_{$tenantId}");
+        MenuItem::clearCache($tenantId);
 
         return response()->json(['status' => 'success']);
     }

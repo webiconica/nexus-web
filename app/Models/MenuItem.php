@@ -95,15 +95,27 @@ class MenuItem extends Model
         })->toArray();
     }
 
-    // Limpia la caché al crear, actualizar o borrar
+    /**
+     * Limpia todas las variantes de caché del menú para el tenant activo.
+     */
+    public static function clearCache(?int $tenantId = null): void
+    {
+        $tenantId = $tenantId ?? TenantContext::id();
+
+        Cache::forget('header_menu_tree');
+        Cache::forget("header_menu_tree_tenant_{$tenantId}");
+        Cache::forget("header_menu_tree_tenant_{$tenantId}_preview");
+    }
+
+    // Limpia la caché automáticamente al crear, actualizar o borrar
     protected static function booted()
     {
-        $clearMenuCache = function () {
-            Cache::forget('header_menu_tree');
-            Cache::forget('header_menu_tree_tenant_' . TenantContext::id());
-        };
+        static::saved(function (self $item) {
+            self::clearCache($item->tenant_id ?? TenantContext::id());
+        });
 
-        static::saved($clearMenuCache);
-        static::deleted($clearMenuCache);
+        static::deleted(function (self $item) {
+            self::clearCache($item->tenant_id ?? TenantContext::id());
+        });
     }
 }
