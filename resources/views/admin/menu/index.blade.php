@@ -76,6 +76,15 @@
                     <!-- Formulario Manual / Personalizado -->
                     <form action="{{ route('admin.menu.store') }}" method="POST" class="space-y-4">
                         @csrf
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Ubicación del Botón *</label>
+                            <select name="location" x-model="formLocation" required class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none font-semibold text-brandDark">
+                                <option value="header">Encabezado (Header)</option>
+                                <option value="footer">Pie de página (Footer)</option>
+                            </select>
+                        </div>
+
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Texto del Enlace *</label>
                             <input type="text" name="title" x-model="formTitle" required placeholder="Ej. Nosotros o Servicios" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none">
@@ -91,7 +100,9 @@
                             <select name="parent_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none">
                                 <option value="">-- Ninguno (Botón Principal) --</option>
                                 @foreach($menuItems as $parent)
-                                    <option value="{{ $parent->id }}">{{ $parent->title }}</option>
+                                    <option value="{{ $parent->id }}" x-show="formLocation === '{{ $parent->location ?? 'header' }}'">
+                                        {{ $parent->title }} ({{ ucfirst($parent->location ?? 'header') }})
+                                    </option>
                                 @endforeach
                             </select>
                         </div>
@@ -136,14 +147,18 @@
                         <!-- Contenedor principal Sortable -->
                         <div id="menu-items-list" class="space-y-3" x-init="initSortable()">
                             @foreach($menuItems as $item)
+                                @php $loc = $item->location ?? 'header'; @endphp
                                 <div class="menu-item-row bg-gray-50 border border-gray-200 rounded-2xl p-4 transition-all hover:border-gray-300" data-id="{{ $item->id }}">
                                     <!-- Elemento Principal -->
                                     <div class="flex items-center justify-between gap-4">
                                         <div class="flex items-center gap-3">
                                             <i class="fa-solid fa-bars drag-handle text-gray-400 hover:text-brandDark cursor-grab active:cursor-grabbing text-base p-1"></i>
                                             <div>
-                                                <div class="flex items-center gap-2">
+                                                <div class="flex flex-wrap items-center gap-2">
                                                     <span class="font-bold text-brandDark text-sm">{{ $item->title }}</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $loc === 'footer' ? 'bg-slate-200 text-slate-700' : 'bg-indigo-100 text-indigo-700' }}">
+                                                        {{ $loc === 'footer' ? 'Footer' : 'Header' }}
+                                                    </span>
                                                     @if($item->is_button)
                                                         <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">CTA</span>
                                                     @endif
@@ -199,6 +214,7 @@
     <script>
     function menuManager() {
         return {
+            formLocation: 'header',
             formTitle: '',
             formUrl: '',
             toast: { show: false, message: '' },
