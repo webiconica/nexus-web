@@ -58,24 +58,37 @@ class MenuController extends Controller
     }
 
     public function update(Request $request, MenuItem $menuItem)
-    {
-        $tenantId = TenantContext::id();
+{
+    $tenantId = TenantContext::id();
 
-        $validated = $request->validate([
-            'location'  => 'required|in:header,footer',
-            'title'     => 'required|string|max:100',
-            'url'       => 'required|string|max:255',
-            'target'    => 'required|in:_self,_blank',
-            'is_button' => 'nullable|boolean',
-        ]);
+    $validated = $request->validate([
+        'location'  => 'required|in:header,footer',
+        'title'     => 'required|string|max:100',
+        'url'       => 'required|string|max:255',
+        'target'    => 'required|in:_self,_blank',
+        'parent_id' => [
+            'nullable',
+            Rule::exists('menu_items', 'id')
+                ->where('tenant_id', $tenantId)
+                ->where('location', $request->input('location'))
+                ->whereNull('parent_id'),
+            Rule::notIn([$menuItem->id]),
+        ],
+        'is_button' => 'nullable|boolean',
+    ]);
 
-        $validated['is_button'] = $request->has('is_button');
-        $menuItem->update($validated);
-
-        MenuItem::clearCache($tenantId);
-
-        return redirect()->route('admin.menu.index')->with('success', 'Elemento actualizado correctamente.');
+    // Si este elemento ya tiene hijos, no puede convertirse en submenú
+    if ($menuItem->children()->exists()) {
+        $validated['parent_id'] = null;
     }
+
+    $validated['is_button'] = $request->has('is_button');
+    $menuItem->update($validated);
+
+    MenuItem::clearCache($tenantId);
+
+    return redirect()->route('admin.menu.index')->with('success', 'Elemento actualizado correctamente.');
+}
 
     public function destroy(MenuItem $menuItem)
     {
