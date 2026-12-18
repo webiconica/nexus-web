@@ -441,9 +441,11 @@
 
     <script>
     function menuManager() {
+        const initialTab = @json(session('active_tab', old('location', 'header')));
+
         return {
-            activeTab: 'header',
-            formLocation: 'header',
+            activeTab: initialTab,
+            formLocation: initialTab,
             formTitle: '',
             formUrl: '',
             editModalOpen: false,

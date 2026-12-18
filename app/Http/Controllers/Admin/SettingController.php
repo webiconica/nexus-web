@@ -68,9 +68,17 @@ class SettingController extends Controller
             'header_topbar_enabled',
             'footer_show_socials',
             'footer_show_contact',
+            'header_show_brand_text',
+            'header_logo_overflow',
+            'footer_show_brand_text',
         ];
 
         foreach ($booleanKeys as $boolKey) {
+            // Evita apagar switches de pestañas que no fueron renderizadas para este rol
+            if (!$request->has($boolKey)) {
+                continue;
+            }
+
             Setting::updateOrCreate(
                 ['tenant_id' => $tenantId, 'key' => $boolKey],
                 ['value' => $request->boolean($boolKey) ? '1' : '0', 'type' => 'text']
@@ -84,7 +92,9 @@ class SettingController extends Controller
         foreach ($data as $key => $value) {
             if ($request->hasFile($key)) {
                 $file = $request->file($key);
-                $oldSetting = Setting::where('key', $key)->first();
+                $oldSetting = Setting::where('tenant_id', $tenantId)
+                    ->where('key', $key)
+                    ->first();
 
                 if ($oldSetting && $oldSetting->value) {
                     Storage::disk('public')->delete($oldSetting->value);
@@ -99,10 +109,13 @@ class SettingController extends Controller
                 );
             } else {
                 $type = str_ends_with($key, '_scripts') ? 'code' : 'text';
+                $cleanValue = is_array($value)
+                    ? json_encode($value, JSON_UNESCAPED_UNICODE)
+                    : (string) ($value ?? '');
 
                 Setting::updateOrCreate(
                     ['tenant_id' => $tenantId, 'key' => $key],
-                    ['value' => $value, 'type' => $type]
+                    ['value' => $cleanValue, 'type' => $type]
                 );
             }
         }

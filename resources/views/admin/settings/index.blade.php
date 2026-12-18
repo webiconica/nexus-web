@@ -751,9 +751,16 @@ REQUISITOS DEL FORMATO:
             tailwindScript: savedScript,
 
             // Encabezado
+            // Encabezado
             header: {
                 variant: @js($settings['header_variant'] ?? 'default'),
                 logo_size: @js($settings['header_logo_size'] ?? 'h-10'),
+                logo_container: @js($settings['header_logo_container'] ?? 'none'),
+                logo_scale: @js($settings['header_logo_scale'] ?? 'scale-100'),
+                show_brand_text: @js(($settings['header_show_brand_text'] ?? '0') === '1'),
+                logo_overflow: @js(($settings['header_logo_overflow'] ?? '0') === '1'),
+                brand_title: @js($settings['header_brand_title'] ?? ''),
+                brand_subtitle: @js($settings['header_brand_subtitle'] ?? ''),
                 bg: @js($settings['header_bg'] ?? 'glass'),
                 sticky: @js(($settings['header_sticky'] ?? '1') === '1'),
                 topbar_enabled: @js(($settings['header_topbar_enabled'] ?? '0') === '1'),
@@ -769,6 +776,11 @@ REQUISITOS DEL FORMATO:
                 variant: @js($settings['footer_variant'] ?? 'default'),
                 bg: @js($settings['footer_bg'] ?? 'dark'),
                 logo_size: @js($settings['footer_logo_size'] ?? 'h-10'),
+                logo_container: @js($settings['footer_logo_container'] ?? 'none'),
+                logo_scale: @js($settings['footer_logo_scale'] ?? 'scale-100'),
+                show_brand_text: @js(($settings['footer_show_brand_text'] ?? '0') === '1'),
+                brand_title: @js($settings['footer_brand_title'] ?? ''),
+                brand_subtitle: @js($settings['footer_brand_subtitle'] ?? ''),
                 show_socials: @js(($settings['footer_show_socials'] ?? '1') === '1'),
                 show_contact: @js(($settings['footer_show_contact'] ?? '1') === '1'),
                 description: @js($settings['footer_description'] ?? ''),
@@ -822,8 +834,102 @@ REQUISITOS DEL FORMATO:
             },
 
             logoPixelHeight(sizeClass) {
-                const map = { 'h-9': 24, 'h-10': 28, 'h-12': 34, 'h-14': 38, 'h-16': 44, 'h-20': 48 };
+                const map = {
+                    'h-9': 24,
+                    'h-10': 28,
+                    'h-12': 34,
+                    'h-14': 38,
+                    'h-16': 44,
+                    'h-20': 52,
+                    'h-24': 62,
+                    'h-28': 72,
+                };
                 return map[sizeClass] || 28;
+            },
+
+            logoScaleFactor(scaleClass) {
+                const map = {
+                    'scale-100': 1,
+                    'scale-110': 1.1,
+                    'scale-125': 1.25,
+                };
+                return map[scaleClass] || 1;
+            },
+
+            logoWrapperStyle(section) {
+                const cfg = section === 'footer' ? this.footer : this.header;
+                const px = this.logoPixelHeight(cfg.logo_size);
+                const isOverflow = section === 'header' && cfg.logo_overflow && cfg.variant !== 'centered';
+
+                const styles = [
+                    'display: inline-flex',
+                    'align-items: center',
+                    'justify-content: center',
+                    'overflow: hidden',
+                    'flex-shrink: 0',
+                    'transition: all 0.2s ease',
+                ];
+
+                if (cfg.logo_container === 'circle_white') {
+                    const box = px + 8;
+                    styles.push(
+                        `width: ${box}px`,
+                        `height: ${box}px`,
+                        'background-color: #FFFFFF',
+                        'border-radius: 9999px',
+                        'padding: 4px',
+                        'box-shadow: 0 4px 10px rgba(0,0,0,0.12)',
+                        'border: 1px solid rgba(0,0,0,0.06)'
+                    );
+                } else if (cfg.logo_container === 'rounded_white') {
+                    styles.push(
+                        'background-color: #FFFFFF',
+                        'border-radius: 10px',
+                        'padding: 4px 8px',
+                        'box-shadow: 0 2px 6px rgba(0,0,0,0.10)',
+                        'border: 1px solid rgba(0,0,0,0.06)'
+                    );
+                }
+
+                if (isOverflow) {
+                    const shift = cfg.logo_size === 'h-28' ? 16 : (cfg.logo_size === 'h-24' ? 13 : 10);
+                    styles.push(
+                        'position: relative',
+                        'z-index: 30',
+                        `transform: translateY(${shift}px)`
+                    );
+                    if (cfg.logo_container === 'circle_white' || cfg.logo_container === 'rounded_white') {
+                        styles.push('box-shadow: 0 10px 20px rgba(0,0,0,0.18)');
+                    } else {
+                        styles.push('filter: drop-shadow(0 6px 10px rgba(0,0,0,0.22))');
+                    }
+                }
+
+                return styles.join('; ') + ';';
+            },
+
+            logoImgStyle(section) {
+                const cfg = section === 'footer' ? this.footer : this.header;
+                const px = this.logoPixelHeight(cfg.logo_size);
+                const scale = this.logoScaleFactor(cfg.logo_scale);
+
+                const styles = [
+                    'object-fit: contain',
+                    'transition: transform 0.2s ease',
+                    `transform: scale(${scale})`,
+                ];
+
+                if (cfg.logo_container === 'circle_white') {
+                    styles.push('width: 100%', 'height: 100%');
+                } else {
+                    styles.push(`height: ${px}px`, 'width: auto');
+                }
+
+                if (cfg.logo_container === 'invert_white') {
+                    styles.push('filter: brightness(0) invert(1)');
+                }
+
+                return styles.join('; ') + ';';
             },
 
             headerStyles() {

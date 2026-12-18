@@ -12,6 +12,12 @@
     $footerBg          = $globalSettings['footer_bg'] ?? 'dark';
     $footerLogo        = $globalSettings['footer_logo'] ?? ($globalSettings['header_logo'] ?? '');
     $footerLogoSize    = $globalSettings['footer_logo_size'] ?? 'h-10';
+    $footerLogoCont    = $globalSettings['footer_logo_container'] ?? 'none';
+    $footerLogoScale   = $globalSettings['footer_logo_scale'] ?? 'scale-100';
+    $footerShowText    = ($globalSettings['footer_show_brand_text'] ?? '0') === '1';
+    $footerBrandTitle  = trim((string) ($globalSettings['footer_brand_title'] ?? '')) ?: $siteName;
+    $footerBrandSub    = trim((string) ($globalSettings['footer_brand_subtitle'] ?? ''));
+
     $footerShowSocials = ($globalSettings['footer_show_socials'] ?? '1') === '1';
     $footerShowContact = ($globalSettings['footer_show_contact'] ?? '1') === '1';
     $footerDescription = trim((string) ($globalSettings['footer_description'] ?? '')) ?: $siteDescription;
@@ -87,6 +93,39 @@
             'muted'   => 'text-gray-500',
         ],
     };
+
+    // Contenedor, tamaño y zoom del logo en footer
+    $safeFooterScale = in_array($footerLogoScale, ['scale-100', 'scale-110', 'scale-125'], true)
+        ? $footerLogoScale
+        : 'scale-100';
+
+    $footerHeightClass = match ($footerLogoSize) {
+        'h-9'   => 'h-9',
+        'h-12'  => 'h-12',
+        'h-16'  => 'h-14 sm:h-16',
+        'h-20'  => 'h-16 sm:h-20',
+        'h-24'  => 'h-20 sm:h-24',
+        default => 'h-10',
+    };
+
+    $footerCircleBoxClass = match ($footerLogoSize) {
+        'h-9'   => 'h-11 w-11',
+        'h-12'  => 'h-14 w-14',
+        'h-16'  => 'h-16 w-16 sm:h-[4.5rem] sm:w-[4.5rem]',
+        'h-20'  => 'h-16 w-16 sm:h-20 sm:w-20',
+        'h-24'  => 'h-20 w-20 sm:h-24 sm:w-24',
+        default => 'h-12 w-12',
+    };
+
+    $footerLogoWrapperClass = match ($footerLogoCont) {
+        'circle_white'  => "{$footerCircleBoxClass} bg-white rounded-full p-1.5 shadow-md ring-1 ring-black/5 overflow-hidden inline-flex items-center justify-center shrink-0",
+        'rounded_white' => 'bg-white rounded-xl px-3 py-2 shadow-sm ring-1 ring-black/5 overflow-hidden inline-flex items-center justify-center shrink-0',
+        default         => 'inline-flex items-center justify-center overflow-hidden shrink-0',
+    };
+
+    $footerLogoImgClass = $footerLogoCont === 'circle_white'
+        ? "w-full h-full object-contain transition-transform {$safeFooterScale}"
+        : trim("{$footerHeightClass} w-auto object-contain transition-transform {$safeFooterScale} " . ($footerLogoCont === 'invert_white' ? 'brightness-0 invert' : ''));
 @endphp
 
 <footer class="{{ $themeStyles['wrapper'] }} transition-colors duration-300">
@@ -95,9 +134,24 @@
         @if($footerVariant === 'compact')
             {{-- VARIANTE COMPACTA --}}
             <div class="flex flex-col md:flex-row items-center justify-between gap-6 pb-8 border-b {{ $themeStyles['border'] }}">
-                <a href="{{ $homeUrl }}" class="shrink-0">
+                <a href="{{ $homeUrl }}" class="inline-flex items-center gap-3 shrink-0">
                     @if($footerLogo !== '')
-                        <img src="{{ asset('storage/' . $footerLogo) }}" alt="{{ $siteName }}" class="{{ $footerLogoSize }} w-auto object-contain">
+                        <span class="{{ $footerLogoWrapperClass }}">
+                            <img src="{{ asset('storage/' . $footerLogo) }}" alt="{{ $siteName }}" class="{{ $footerLogoImgClass }}">
+                        </span>
+
+                        @if($footerShowText)
+                            <span class="flex flex-col leading-tight text-left">
+                                <span class="font-black text-lg tracking-tight {{ $themeStyles['heading'] }}">
+                                    {{ $footerBrandTitle }}
+                                </span>
+                                @if($footerBrandSub !== '')
+                                    <span class="text-[10px] font-bold uppercase tracking-[0.16em] {{ $themeStyles['muted'] }}">
+                                        {{ $footerBrandSub }}
+                                    </span>
+                                @endif
+                            </span>
+                        @endif
                     @else
                         <span class="font-black text-xl tracking-tight {{ $themeStyles['heading'] }}">{{ $siteName }}</span>
                     @endif
@@ -105,9 +159,33 @@
 
                 <nav class="flex flex-wrap items-center justify-center gap-6 text-sm font-medium">
                     @foreach($linksFooter as $item)
-                        <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
-                            {{ $item['title'] }}
-                        </a>
+                        @if(!empty($item['children']))
+                            <div x-data="{ open: false }" @click.away="open = false" class="relative">
+                                <button type="button" @click="open = !open"
+                                        class="inline-flex items-center gap-1.5 {{ $themeStyles['link'] }} transition">
+                                    <span>{{ $item['title'] }}</span>
+                                    <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200" :class="open ? 'rotate-180' : ''"></i>
+                                </button>
+
+                                <div x-show="open" x-transition style="display: none;"
+                                     class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 min-w-[180px] rounded-xl bg-gray-900 border border-gray-700 shadow-xl py-1.5 z-30 text-left">
+                                    <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}"
+                                       class="block px-4 py-2 text-xs font-bold text-white hover:bg-white/10 transition">
+                                        {{ $item['title'] }}
+                                    </a>
+                                    @foreach($item['children'] as $child)
+                                        <a href="{{ $child['url'] }}" target="{{ $child['target'] ?? '_self' }}"
+                                           class="block px-4 py-1.5 text-xs text-gray-300 hover:text-white hover:bg-white/10 transition">
+                                            {{ $child['title'] }}
+                                        </a>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @else
+                            <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
+                                {{ $item['title'] }}
+                            </a>
+                        @endif
                     @endforeach
                 </nav>
 
@@ -127,9 +205,24 @@
         @elseif($footerVariant === 'centered')
             {{-- VARIANTE CENTRADA --}}
             <div class="flex flex-col items-center text-center space-y-6 pb-10 border-b {{ $themeStyles['border'] }}">
-                <a href="{{ $homeUrl }}">
+                <a href="{{ $homeUrl }}" class="inline-flex flex-col sm:flex-row items-center gap-3">
                     @if($footerLogo !== '')
-                        <img src="{{ asset('storage/' . $footerLogo) }}" alt="{{ $siteName }}" class="{{ $footerLogoSize }} w-auto object-contain mx-auto">
+                        <span class="{{ $footerLogoWrapperClass }}">
+                            <img src="{{ asset('storage/' . $footerLogo) }}" alt="{{ $siteName }}" class="{{ $footerLogoImgClass }}">
+                        </span>
+
+                        @if($footerShowText)
+                            <span class="flex flex-col leading-tight text-center sm:text-left">
+                                <span class="font-black text-xl tracking-tight {{ $themeStyles['heading'] }}">
+                                    {{ $footerBrandTitle }}
+                                </span>
+                                @if($footerBrandSub !== '')
+                                    <span class="text-[11px] font-bold uppercase tracking-[0.16em] {{ $themeStyles['muted'] }}">
+                                        {{ $footerBrandSub }}
+                                    </span>
+                                @endif
+                            </span>
+                        @endif
                     @else
                         <span class="font-black text-2xl tracking-tight {{ $themeStyles['heading'] }}">{{ $siteName }}</span>
                     @endif
@@ -141,9 +234,33 @@
 
                 <nav class="flex flex-wrap items-center justify-center gap-6 text-sm font-semibold">
                     @foreach($linksFooter as $item)
-                        <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
-                            {{ $item['title'] }}
-                        </a>
+                        @if(!empty($item['children']))
+                            <div x-data="{ open: false }" @click.away="open = false" class="relative">
+                                <button type="button" @click="open = !open"
+                                        class="inline-flex items-center gap-1.5 {{ $themeStyles['link'] }} transition">
+                                    <span>{{ $item['title'] }}</span>
+                                    <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200" :class="open ? 'rotate-180' : ''"></i>
+                                </button>
+
+                                <div x-show="open" x-transition style="display: none;"
+                                     class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 min-w-[180px] rounded-xl bg-gray-900 border border-gray-700 shadow-xl py-1.5 z-30 text-left">
+                                    <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}"
+                                       class="block px-4 py-2 text-xs font-bold text-white hover:bg-white/10 transition">
+                                        {{ $item['title'] }}
+                                    </a>
+                                    @foreach($item['children'] as $child)
+                                        <a href="{{ $child['url'] }}" target="{{ $child['target'] ?? '_self' }}"
+                                           class="block px-4 py-1.5 text-xs text-gray-300 hover:text-white hover:bg-white/10 transition">
+                                            {{ $child['title'] }}
+                                        </a>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @else
+                            <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
+                                {{ $item['title'] }}
+                            </a>
+                        @endif
                     @endforeach
                 </nav>
 
@@ -194,9 +311,24 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b {{ $themeStyles['border'] }}">
                 <!-- Marca y Descripción -->
                 <div class="md:col-span-5 space-y-4">
-                    <a href="{{ $homeUrl }}" class="inline-block">
+                    <a href="{{ $homeUrl }}" class="inline-flex items-center gap-3.5">
                         @if($footerLogo !== '')
-                            <img src="{{ asset('storage/' . $footerLogo) }}" alt="{{ $siteName }}" class="{{ $footerLogoSize }} w-auto object-contain">
+                            <span class="{{ $footerLogoWrapperClass }}">
+                                <img src="{{ asset('storage/' . $footerLogo) }}" alt="{{ $siteName }}" class="{{ $footerLogoImgClass }}">
+                            </span>
+
+                            @if($footerShowText)
+                                <span class="flex flex-col leading-tight">
+                                    <span class="font-black text-xl tracking-tight {{ $themeStyles['heading'] }}">
+                                        {{ $footerBrandTitle }}
+                                    </span>
+                                    @if($footerBrandSub !== '')
+                                        <span class="text-[11px] font-bold uppercase tracking-[0.16em] {{ $themeStyles['muted'] }}">
+                                            {{ $footerBrandSub }}
+                                        </span>
+                                    @endif
+                                </span>
+                            @endif
                         @else
                             <span class="font-black text-2xl tracking-tight {{ $themeStyles['heading'] }}">{{ $siteName }}</span>
                         @endif
@@ -212,10 +344,22 @@
                     <h4 class="text-xs font-bold uppercase tracking-widest {{ $themeStyles['heading'] }}">Navegación</h4>
                     <ul class="space-y-2.5 text-sm">
                         @foreach($linksFooter as $item)
-                            <li>
-                                <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition">
+                            <li class="space-y-1.5">
+                                <a href="{{ $item['url'] }}" target="{{ $item['target'] ?? '_self' }}" class="{{ $themeStyles['link'] }} transition font-medium">
                                     {{ $item['title'] }}
                                 </a>
+
+                                @if(!empty($item['children']))
+                                    <ul class="pl-3.5 mt-1 space-y-1.5 border-l {{ $themeStyles['border'] }}">
+                                        @foreach($item['children'] as $child)
+                                            <li>
+                                                <a href="{{ $child['url'] }}" target="{{ $child['target'] ?? '_self' }}" class="{{ $themeStyles['muted'] }} hover:underline text-xs transition">
+                                                    {{ $child['title'] }}
+                                                </a>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
                             </li>
                         @endforeach
                     </ul>

@@ -69,7 +69,7 @@
 
             <!-- 1. PREVISUALIZACIÓN DE ENCABEZADO (HEADER) -->
             <div x-show="previewSection === 'all' || previewSection === 'header'"
-                 class="transition-all duration-200 border-b"
+                 class="relative z-20 transition-all duration-200 border-b"
                  :style="`border-color: ${headerStyles().border};`">
 
                 <!-- Top Bar opcional -->
@@ -84,7 +84,7 @@
                 </div>
 
                 <!-- Cuerpo del Header -->
-                <div class="px-4 transition-all duration-200"
+                <div class="px-4 relative z-20 transition-all duration-200"
                      :class="{
                         'py-3': header.variant === 'default',
                         'py-5': header.variant === 'tall',
@@ -96,9 +96,22 @@
                     <template x-if="header.variant === 'centered'">
                         <div class="flex flex-col items-center gap-3">
                             <div class="flex items-center justify-between w-full" :class="previewDevice === 'desktop' ? 'justify-center' : 'justify-between'">
-                                <div class="flex items-center justify-center">
+                                <div class="flex items-center justify-center gap-2.5">
                                     <template x-if="headerLogoPreview">
-                                        <img :src="headerLogoPreview" alt="Logo" class="w-auto object-contain" :style="`height: ${logoPixelHeight(header.logo_size)}px;`">
+                                        <span :style="logoWrapperStyle('header')">
+                                            <img :src="headerLogoPreview" alt="Logo" :style="logoImgStyle('header')">
+                                        </span>
+                                    </template>
+                                    <template x-if="headerLogoPreview && header.show_brand_text">
+                                        <span class="flex flex-col leading-tight text-left">
+                                            <span class="font-black tracking-tight text-sm"
+                                                  :style="`color: ${headerStyles().heading};`"
+                                                  x-text="(header.brand_title && header.brand_title.trim()) ? header.brand_title : (siteName || 'Mi Marca')"></span>
+                                            <span x-show="header.brand_subtitle && header.brand_subtitle.trim() !== ''"
+                                                  class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
+                                                  :style="`color: ${headerStyles().text};`"
+                                                  x-text="header.brand_subtitle"></span>
+                                        </span>
                                     </template>
                                     <template x-if="!headerLogoPreview">
                                         <span class="font-black tracking-tight text-base" :style="`color: ${headerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
@@ -127,10 +140,23 @@
                     <!-- VARIANTE ESTÁNDAR Y BARRA ALTA -->
                     <template x-if="header.variant !== 'centered'">
                         <div class="flex items-center justify-between gap-3">
-                            <!-- Logo -->
-                            <div class="flex items-center shrink-0">
+                            <!-- Logo (+ Texto opcional / Sello Sobresaliente) -->
+                            <div class="flex items-center gap-2.5 shrink-0">
                                 <template x-if="headerLogoPreview">
-                                    <img :src="headerLogoPreview" alt="Logo" class="w-auto object-contain" :style="`height: ${logoPixelHeight(header.logo_size)}px;`">
+                                    <span :style="logoWrapperStyle('header')">
+                                        <img :src="headerLogoPreview" alt="Logo" :style="logoImgStyle('header')">
+                                    </span>
+                                </template>
+                                <template x-if="headerLogoPreview && header.show_brand_text">
+                                    <span class="flex flex-col leading-tight text-left">
+                                        <span class="font-black tracking-tight text-sm"
+                                              :style="`color: ${headerStyles().heading};`"
+                                              x-text="(header.brand_title && header.brand_title.trim()) ? header.brand_title : (siteName || 'Mi Marca')"></span>
+                                        <span x-show="header.brand_subtitle && header.brand_subtitle.trim() !== ''"
+                                              class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
+                                              :style="`color: ${headerStyles().text};`"
+                                              x-text="header.brand_subtitle"></span>
+                                    </span>
                                 </template>
                                 <template x-if="!headerLogoPreview">
                                     <span class="font-black tracking-tight text-base" :style="`color: ${headerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
@@ -160,16 +186,24 @@
                     </template>
                 </div>
 
+                <!-- Simulación visual de Hero breve cuando solo se inspecciona Header con Sello Sobresaliente -->
+                <div x-show="previewSection === 'header' && header.logo_overflow && header.variant !== 'centered'"
+                     class="h-7 w-full"
+                     :style="`background-color: ${theme.brandDark}; opacity: 0.92;`"></div>
+
                 <!-- Badge informativo de estado -->
-                <div class="px-3 py-1 bg-gray-100/80 text-[10px] text-gray-500 flex items-center justify-between">
-                    <span>Variante: <strong class="text-gray-700" x-text="header.variant"></strong></span>
+                <div class="px-3 py-1.5 bg-gray-100/90 text-[10px] text-gray-500 flex flex-wrap items-center justify-between gap-2 relative z-10">
+                    <span>
+                        Variante: <strong class="text-gray-700" x-text="header.variant"></strong>
+                        <span x-show="header.logo_overflow && header.variant !== 'centered'" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold">Overflow</span>
+                    </span>
                     <span x-text="header.sticky ? '📌 Fijo al hacer scroll (Sticky)' : 'Estático'"></span>
                 </div>
             </div>
 
             <!-- 2. PREVISUALIZACIÓN DE DISEÑO, TIPOGRAFÍA Y COMPONENTES -->
             <div x-show="previewSection === 'all' || previewSection === 'design'"
-                 class="p-5 space-y-4 transition-all duration-200"
+                 class="p-5 space-y-4 transition-all duration-200 relative z-10"
                  :style="`background-color: ${theme.brandBg};`">
 
                 <div class="bg-white/95 rounded-2xl p-5 shadow-sm border border-black/5 space-y-3">
@@ -237,9 +271,21 @@
                         <div class="flex flex-col gap-4 pb-4 border-b"
                              :class="previewDevice === 'desktop' ? 'sm:flex-row sm:items-center sm:justify-between' : 'items-center text-center'"
                              :style="`border-color: ${footerStyles().border};`">
-                            <div class="shrink-0">
+                            <div class="inline-flex items-center gap-2.5 shrink-0">
                                 <template x-if="footerLogoPreview || headerLogoPreview">
-                                    <img :src="footerLogoPreview || headerLogoPreview" alt="Logo Footer" class="w-auto object-contain" :style="`height: ${logoPixelHeight(footer.logo_size)}px;`">
+                                    <span :style="logoWrapperStyle('footer')">
+                                        <img :src="footerLogoPreview || headerLogoPreview" alt="Logo Footer" :style="logoImgStyle('footer')">
+                                    </span>
+                                </template>
+                                <template x-if="(footerLogoPreview || headerLogoPreview) && footer.show_brand_text">
+                                    <span class="flex flex-col leading-tight text-left">
+                                        <span class="font-black text-xs tracking-tight"
+                                              :style="`color: ${footerStyles().heading};`"
+                                              x-text="(footer.brand_title && footer.brand_title.trim()) ? footer.brand_title : (siteName || 'Mi Marca')"></span>
+                                        <span x-show="footer.brand_subtitle && footer.brand_subtitle.trim() !== ''"
+                                              class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
+                                              x-text="footer.brand_subtitle"></span>
+                                    </span>
                                 </template>
                                 <template x-if="!(footerLogoPreview || headerLogoPreview)">
                                     <span class="font-black text-sm" :style="`color: ${footerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
@@ -267,9 +313,21 @@
                     <template x-if="footer.variant === 'centered'">
                         <div class="flex flex-col items-center text-center space-y-3 pb-4 border-b"
                              :style="`border-color: ${footerStyles().border};`">
-                            <div>
+                            <div class="inline-flex items-center justify-center gap-2.5">
                                 <template x-if="footerLogoPreview || headerLogoPreview">
-                                    <img :src="footerLogoPreview || headerLogoPreview" alt="Logo Footer" class="w-auto object-contain mx-auto" :style="`height: ${logoPixelHeight(footer.logo_size)}px;`">
+                                    <span :style="logoWrapperStyle('footer')">
+                                        <img :src="footerLogoPreview || headerLogoPreview" alt="Logo Footer" :style="logoImgStyle('footer')">
+                                    </span>
+                                </template>
+                                <template x-if="(footerLogoPreview || headerLogoPreview) && footer.show_brand_text">
+                                    <span class="flex flex-col leading-tight text-left">
+                                        <span class="font-black text-sm tracking-tight"
+                                              :style="`color: ${footerStyles().heading};`"
+                                              x-text="(footer.brand_title && footer.brand_title.trim()) ? footer.brand_title : (siteName || 'Mi Marca')"></span>
+                                        <span x-show="footer.brand_subtitle && footer.brand_subtitle.trim() !== ''"
+                                              class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
+                                              x-text="footer.brand_subtitle"></span>
+                                    </span>
                                 </template>
                                 <template x-if="!(footerLogoPreview || headerLogoPreview)">
                                     <span class="font-black text-base" :style="`color: ${footerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
@@ -301,13 +359,27 @@
                         <div class="grid gap-5 pb-4 border-b"
                              :class="previewDevice === 'desktop' ? 'grid-cols-12' : 'grid-cols-1'"
                              :style="`border-color: ${footerStyles().border};`">
-                            <div :class="previewDevice === 'desktop' ? 'col-span-5' : 'col-span-1'" class="space-y-2">
-                                <template x-if="footerLogoPreview || headerLogoPreview">
-                                    <img :src="footerLogoPreview || headerLogoPreview" alt="Logo Footer" class="w-auto object-contain" :style="`height: ${logoPixelHeight(footer.logo_size)}px;`">
-                                </template>
-                                <template x-if="!(footerLogoPreview || headerLogoPreview)">
-                                    <span class="font-black text-sm block" :style="`color: ${footerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
-                                </template>
+                            <div :class="previewDevice === 'desktop' ? 'col-span-5' : 'col-span-1'" class="space-y-2.5">
+                                <div class="inline-flex items-center gap-2.5">
+                                    <template x-if="footerLogoPreview || headerLogoPreview">
+                                        <span :style="logoWrapperStyle('footer')">
+                                            <img :src="footerLogoPreview || headerLogoPreview" alt="Logo Footer" :style="logoImgStyle('footer')">
+                                        </span>
+                                    </template>
+                                    <template x-if="(footerLogoPreview || headerLogoPreview) && footer.show_brand_text">
+                                        <span class="flex flex-col leading-tight text-left">
+                                            <span class="font-black text-sm tracking-tight"
+                                                  :style="`color: ${footerStyles().heading};`"
+                                                  x-text="(footer.brand_title && footer.brand_title.trim()) ? footer.brand_title : (siteName || 'Mi Marca')"></span>
+                                            <span x-show="footer.brand_subtitle && footer.brand_subtitle.trim() !== ''"
+                                                  class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
+                                                  x-text="footer.brand_subtitle"></span>
+                                        </span>
+                                    </template>
+                                    <template x-if="!(footerLogoPreview || headerLogoPreview)">
+                                        <span class="font-black text-sm block" :style="`color: ${footerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
+                                    </template>
+                                </div>
                                 <p class="text-[10px] leading-relaxed opacity-80"
                                    x-text="footer.description || siteDescription || 'Descripción principal del negocio.'"></p>
                             </div>
@@ -348,7 +420,7 @@
                     <!-- Copyright -->
                     <div class="pt-3 flex flex-col sm:flex-row justify-between items-center gap-1 text-[10px] opacity-70">
                         <span x-text="footer.copyright || ('© ' + new Date().getFullYear() + ' ' + (siteName || 'Mi Marca') + '. Todos los derechos reservados.')"></span>
-                        <span>webiconica.com</span>
+                        <span x-text="siteName || 'webiconica.com'"></span>
                     </div>
                 </div>
             </div>

@@ -40,6 +40,7 @@ class MenuController extends Controller
                 'nullable',
                 Rule::exists('menu_items', 'id')
                     ->where('tenant_id', $tenantId)
+                    ->where('location', $request->input('location'))
                     ->whereNull('parent_id'),
             ],
             'is_button' => 'nullable|boolean',
@@ -54,51 +55,58 @@ class MenuController extends Controller
 
         MenuItem::clearCache($tenantId);
 
-        return redirect()->route('admin.menu.index')->with('success', 'Elemento añadido al menú correctamente.');
+        return redirect()->route('admin.menu.index')
+            ->with('success', 'Elemento añadido al menú correctamente.')
+            ->with('active_tab', $validated['location']);
     }
 
     public function update(Request $request, MenuItem $menuItem)
-{
-    $tenantId = TenantContext::id();
+    {
+        $tenantId = TenantContext::id();
 
-    $validated = $request->validate([
-        'location'  => 'required|in:header,footer',
-        'title'     => 'required|string|max:100',
-        'url'       => 'required|string|max:255',
-        'target'    => 'required|in:_self,_blank',
-        'parent_id' => [
-            'nullable',
-            Rule::exists('menu_items', 'id')
-                ->where('tenant_id', $tenantId)
-                ->where('location', $request->input('location'))
-                ->whereNull('parent_id'),
-            Rule::notIn([$menuItem->id]),
-        ],
-        'is_button' => 'nullable|boolean',
-    ]);
+        $validated = $request->validate([
+            'location'  => 'required|in:header,footer',
+            'title'     => 'required|string|max:100',
+            'url'       => 'required|string|max:255',
+            'target'    => 'required|in:_self,_blank',
+            'parent_id' => [
+                'nullable',
+                Rule::exists('menu_items', 'id')
+                    ->where('tenant_id', $tenantId)
+                    ->where('location', $request->input('location'))
+                    ->whereNull('parent_id'),
+                Rule::notIn([$menuItem->id]),
+            ],
+            'is_button' => 'nullable|boolean',
+        ]);
 
-    // Si este elemento ya tiene hijos, no puede convertirse en submenú
-    if ($menuItem->children()->exists()) {
-        $validated['parent_id'] = null;
+        // Si este elemento ya tiene hijos, no puede convertirse en submenú
+        if ($menuItem->children()->exists()) {
+            $validated['parent_id'] = null;
+        }
+
+        $validated['is_button'] = $request->has('is_button');
+        $menuItem->update($validated);
+
+        MenuItem::clearCache($tenantId);
+
+        return redirect()->route('admin.menu.index')
+            ->with('success', 'Elemento actualizado correctamente.')
+            ->with('active_tab', $validated['location']);
     }
-
-    $validated['is_button'] = $request->has('is_button');
-    $menuItem->update($validated);
-
-    MenuItem::clearCache($tenantId);
-
-    return redirect()->route('admin.menu.index')->with('success', 'Elemento actualizado correctamente.');
-}
 
     public function destroy(MenuItem $menuItem)
     {
         $tenantId = TenantContext::id();
+        $location = $menuItem->location ?? 'header';
 
         $menuItem->delete();
 
         MenuItem::clearCache($tenantId);
 
-        return redirect()->route('admin.menu.index')->with('success', 'Elemento eliminado del menú.');
+        return redirect()->route('admin.menu.index')
+            ->with('success', 'Elemento eliminado del menú.')
+            ->with('active_tab', $location);
     }
 
     public function reorder(Request $request)
@@ -107,13 +115,33 @@ class MenuController extends Controller
         $items = $request->input('items', []);
 
         foreach ($items as $index => $itemData) {
-            $parentId = !empty($itemData['parent_id']) ? (int) $itemData['parent_id'] : null;
-
-            if ($parentId !== null && !MenuItem::where('id', $parentId)->whereNull('parent_id')->exists()) {
-                $parentId = null;
+            $itemId = (int) ($itemData['id'] ?? 0);
+            if ($itemId <= 0) {
+                continue;
             }
 
-            MenuItem::where('id', $itemData['id'])->update([
+            // Solo elementos pertenecientes al tenant activo (BelongsToTenant)
+            $item = MenuItem::where('id', $itemId)->first();
+            if (!$item) {
+                continue;
+            }
+
+            $parentId = !empty($itemData['parent_id']) ? (int) $itemData['parent_id'] : null;
+
+            // Evita auto-referencia y valida que el padre sea raíz y de la MISMA ubicación
+            if ($parentId !== null) {
+                $validParent = $parentId !== $item->id
+                    && MenuItem::where('id', $parentId)
+                        ->whereNull('parent_id')
+                        ->where('location', $item->location)
+                        ->exists();
+
+                if (!$validParent) {
+                    $parentId = null;
+                }
+            }
+
+            $item->update([
                 'sort_order' => $index,
                 'parent_id'  => $parentId,
             ]);
