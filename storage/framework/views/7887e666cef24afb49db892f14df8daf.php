@@ -419,10 +419,10 @@
 
                                         <?php if($canEditKey): ?>
                                             <div class="flex gap-2">
-                                            <input type="password" name="gemini_api_key" x-model="apiKeyInput"
-                                                autocomplete="new-password"
-                                                placeholder="Vacío = usar saldo de plataforma (o pega tu AIzaSy...)"
-                                                class="flex-1 rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm font-mono">
+                                                <input type="password" name="gemini_api_key" x-model="apiKeyInput"
+                                                       autocomplete="new-password"
+                                                       placeholder="Vacío = usar saldo de plataforma (o pega tu AIzaSy...)"
+                                                       class="flex-1 rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm font-mono">
                                                 <button type="button" @click="testKey()" :disabled="testing"
                                                         class="px-4 py-2 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-xl transition shrink-0">
                                                     <span x-show="!testing"><i class="fa-solid fa-plug mr-1"></i> Probar Conexión</span>
@@ -758,6 +758,62 @@ Guía paso a paso para automatizar WhatsApp | automatizacion"
                     </div>
 
                     <!-- PESTAÑA 10: PROMPTS IA -->
+                    <?php
+                        $defaultPromptPages = <<<'TEXT'
+Actúa como un diseñador UI/UX senior, desarrollador web experto y copywriter de conversión. Por favor, crea el contenido y código HTML de una nueva sección para mi sitio web.
+
+REQUISITOS TÉCNICOS ESTRICTOS:
+- Entrega ÚNICAMENTE fragmentos HTML (<section>...</section>). PROHIBIDO incluir <!DOCTYPE>, <html>, <head>, <body>, <header>, <nav>, <footer> ni sintaxis Blade (@if, @foreach, {{ }}).
+- Utiliza Tailwind CSS, íconos de FontAwesome 6 (<i class="fa-solid fa-..."></i> / <i class="fa-brands fa-..."></i>) y Alpine.js 3.x (x-data, x-show, @click, :class, @submit.prevent).
+- Plugins de Alpine.js YA cargados en el núcleo (úsalos directamente, NO agregues <script> CDN ni librerías externas):
+  * x-intersect.once (@alpinejs/intersect): animaciones sutiles al hacer scroll o contadores. Nunca ocultes el Hero inicial con opacity-0.
+  * x-collapse (@alpinejs/collapse): acordeones de Preguntas Frecuentes (FAQ), filtros y desplegables con transición suave de altura.
+  * x-trap / x-trap.noscroll (@alpinejs/focus): encerrar el foco del teclado dentro de modales, lightboxes y drawers.
+  * x-mask (@alpinejs/mask): formatear teléfonos (99 9999 9999), códigos postales o montos en formularios.
+- En cualquier elemento con x-show que inicie oculto, agrega style="display: none;" para evitar parpadeos al cargar.
+- Genera un diseño moderno, limpio, con alto contraste, espaciado amplio (py-16 md:py-24) y 100% responsive.
+
+PALETA Y TIPOGRAFÍA DINÁMICAS (tailwind.config):
+- Primario Oscuro: bg-brandDark o text-brandDark
+- Primario Claro (Acentos): bg-brandLight o text-brandLight
+- Textos secundarios: text-brandGray
+- Fondos claros: bg-brandBg (o bg-white)
+- Tipografía principal: font-sans
+
+ESTILOS ESPECIALES:
+- Puedes usar la clase 'glow-effect' para aplicar nuestra sombra luminosa de acento.
+- Usa bordes redondeados modernos (rounded-2xl / rounded-3xl) y sombras suaves.
+TEXT;
+
+                        $defaultPromptPosts = <<<'TEXT'
+Actúa como un redactor SEO experto y estructurador de contenido web. Escribe una entrada de blog detallada, escaneable y persuasiva.
+
+PALETA Y TIPOGRAFÍA DINÁMICAS (tailwind.config):
+- Primario Oscuro: bg-brandDark o text-brandDark
+- Primario Claro (Acentos): bg-brandLight o text-brandLight
+- Textos secundarios: text-brandGray
+- Fondos claros: bg-brandBg (o bg-white)
+- Tipografía principal: font-sans
+
+ESTILOS ESPECIALES:
+- Puedes usar la clase 'glow-effect' para aplicar nuestra sombra luminosa de acento en cajas destacadas o CTA.
+
+REQUISITOS DEL FORMATO:
+- Entrega el resultado directamente en código HTML limpio (sin <!DOCTYPE>, <html>, <head>, <body> ni sintaxis Blade).
+- Utiliza etiquetas semánticas (<h2>, <h3>, <p>, <ul>, <li>, <strong>).
+- Utiliza clases de Tailwind CSS para darle formato y espaciado (ej. text-brandGray, mb-4, text-2xl, font-bold, rounded-2xl).
+- Para títulos principales usa text-brandDark y para palabras clave, citas o acentos visuales usa text-brandLight.
+- Si incluyes un bloque desplegable de Preguntas Frecuentes (FAQ) al final, puedes usar Alpine.js 3.x con x-collapse y style="display: none;" en los paneles cerrados (sin agregar <script> CDN).
+
+ESTRUCTURA SOLICITADA:
+1. Un título h2 atrapante.
+2. Una introducción ganadora enfocada en la intención de búsqueda.
+3. Al menos 3 subtítulos h3 con contenido de valor, listas o cajas destacadas.
+4. Una conclusión con un Call to Action (Llamado a la acción) en un bloque visual atractivo.
+5. Sugiere también una descripción breve (excerpt) de máximo 155 caracteres.
+TEXT;
+                    ?>
+
                     <div x-show="activeTab === 'prompts'" style="display: none;" class="space-y-6">
                         <div class="border-b pb-2">
                             <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark">Instrucciones Base para IA</h3>
@@ -772,13 +828,7 @@ Guía paso a paso para automatizar WhatsApp | automatizacion"
                                         <i class="fa-regular fa-copy"></i> Copiar Prompt
                                     </button>
                                 </div>
-                                <textarea name="ai_prompt_pages" x-ref="promptPages" rows="12" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed"><?php echo e($settings['ai_prompt_pages'] ?? "Actúa como un diseñador UI/UX senior y desarrollador web experto. Crea secciones modernas, responsivas y de alto impacto visual usando Tailwind CSS, Alpine.js 3.x e íconos FontAwesome 6.
-
-REGLAS DE DISEÑO:
-- Utiliza los colores personalizados definidos en tailwind.config (bg-brandDark, text-brandDark, bg-brandLight, text-brandLight, text-brandGray, bg-brandBg) y la fuente font-sans.
-- Usa jerarquía tipográfica clara, espaciado generoso (py-16 md:py-24), bordes redondeados (rounded-2xl / rounded-3xl) y sombras suaves.
-- Puedes usar la clase 'glow-effect' para aplicar sombra luminosa de acento.
-- Están cargados oficialmente los plugins de Alpine.js: x-intersect.once (animaciones al hacer scroll, nunca ocultes el Hero inicial con opacity-0), x-collapse (acordeones y FAQs), x-trap (modales) y x-mask (formatos de teléfono o moneda en inputs). Úsalos directamente sin escribir librerías ni scripts externos."); ?></textarea>
+                                <textarea name="ai_prompt_pages" x-ref="promptPages" rows="16" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed"><?php echo e($settings['ai_prompt_pages'] ?? $defaultPromptPages); ?></textarea>
                             </div>
 
                             <div x-data="{ copyText() { navigator.clipboard.writeText($refs.promptPosts.value); alert('¡Prompt de Blog copiado al portapapeles!'); } }">
@@ -788,12 +838,7 @@ REGLAS DE DISEÑO:
                                         <i class="fa-regular fa-copy"></i> Copiar Prompt
                                     </button>
                                 </div>
-                                <textarea name="ai_prompt_posts" x-ref="promptPosts" rows="10" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed"><?php echo e($settings['ai_prompt_posts'] ?? "Actúa como un redactor SEO experto y estructurador de contenido web. Escribe una entrada de blog detallada y persuasiva.
-
-REQUISITOS DEL FORMATO:
-- Entrega el resultado directamente en código HTML limpio con Tailwind CSS.
-- Utiliza etiquetas semánticas (<h2>, <h3>, <p>, <ul>, <strong>).
-- Para acentos visuales utiliza text-brandLight y para títulos text-brandDark."); ?></textarea>
+                                <textarea name="ai_prompt_posts" x-ref="promptPosts" rows="16" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed"><?php echo e($settings['ai_prompt_posts'] ?? $defaultPromptPosts); ?></textarea>
                             </div>
                         </div>
                     </div>

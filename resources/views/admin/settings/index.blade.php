@@ -743,31 +743,19 @@ Guía paso a paso para automatizar WhatsApp | automatizacion"
                     </div>
 
                     <!-- PESTAÑA 10: PROMPTS IA -->
-                    <div x-show="activeTab === 'prompts'" style="display: none;" class="space-y-6">
-                        <div class="border-b pb-2">
-                            <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark">Instrucciones Base para IA</h3>
-                            <p class="text-xs text-gray-500 mt-1">Estas reglas base se combinan automáticamente con tu Tailwind Config, Directorio de Contacto y Turnstile cada vez que generas un módulo o página.</p>
-                        </div>
-
-                        <div class="grid grid-cols-1 gap-8">
-                            <div x-data="{ copyText() { navigator.clipboard.writeText($refs.promptPages.value); alert('¡Prompt de Páginas copiado al portapapeles!'); } }">
-                                <div class="flex justify-between items-center mb-2">
-                                    <label class="block text-xs font-bold uppercase text-gray-500">Prompt Base para Páginas y Módulos</label>
-                                    <button type="button" @click="copyText()" class="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-gray-200">
-                                        <i class="fa-regular fa-copy"></i> Copiar Prompt
-                                    </button>
-                                </div>
-                                <textarea name="ai_prompt_pages" x-ref="promptPages" rows="16" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed">{{ $settings['ai_prompt_pages'] ?? "Actúa como un diseñador UI/UX senior, desarrollador web experto y copywriter de conversión. Por favor, crea el contenido y código HTML de una nueva sección para mi sitio web.
+                    @php
+                        $defaultPromptPages = <<<'TEXT'
+Actúa como un diseñador UI/UX senior, desarrollador web experto y copywriter de conversión. Por favor, crea el contenido y código HTML de una nueva sección para mi sitio web.
 
 REQUISITOS TÉCNICOS ESTRICTOS:
 - Entrega ÚNICAMENTE fragmentos HTML (<section>...</section>). PROHIBIDO incluir <!DOCTYPE>, <html>, <head>, <body>, <header>, <nav>, <footer> ni sintaxis Blade (@if, @foreach, {{ }}).
-- Utiliza Tailwind CSS, íconos de FontAwesome 6 (<i class=\"fa-solid fa-...\"></i> / <i class=\"fa-brands fa-...\"></i>) y Alpine.js 3.x (x-data, x-show, @click, :class, @submit.prevent).
+- Utiliza Tailwind CSS, íconos de FontAwesome 6 (<i class="fa-solid fa-..."></i> / <i class="fa-brands fa-..."></i>) y Alpine.js 3.x (x-data, x-show, @click, :class, @submit.prevent).
 - Plugins de Alpine.js YA cargados en el núcleo (úsalos directamente, NO agregues <script> CDN ni librerías externas):
   * x-intersect.once (@alpinejs/intersect): animaciones sutiles al hacer scroll o contadores. Nunca ocultes el Hero inicial con opacity-0.
   * x-collapse (@alpinejs/collapse): acordeones de Preguntas Frecuentes (FAQ), filtros y desplegables con transición suave de altura.
   * x-trap / x-trap.noscroll (@alpinejs/focus): encerrar el foco del teclado dentro de modales, lightboxes y drawers.
   * x-mask (@alpinejs/mask): formatear teléfonos (99 9999 9999), códigos postales o montos en formularios.
-- En cualquier elemento con x-show que inicie oculto, agrega style=\"display: none;\" para evitar parpadeos al cargar.
+- En cualquier elemento con x-show que inicie oculto, agrega style="display: none;" para evitar parpadeos al cargar.
 - Genera un diseño moderno, limpio, con alto contraste, espaciado amplio (py-16 md:py-24) y 100% responsive.
 
 PALETA Y TIPOGRAFÍA DINÁMICAS (tailwind.config):
@@ -779,17 +767,11 @@ PALETA Y TIPOGRAFÍA DINÁMICAS (tailwind.config):
 
 ESTILOS ESPECIALES:
 - Puedes usar la clase 'glow-effect' para aplicar nuestra sombra luminosa de acento.
-- Usa bordes redondeados modernos (rounded-2xl / rounded-3xl) y sombras suaves." }}</textarea>
-                            </div>
+- Usa bordes redondeados modernos (rounded-2xl / rounded-3xl) y sombras suaves.
+TEXT;
 
-                            <div x-data="{ copyText() { navigator.clipboard.writeText($refs.promptPosts.value); alert('¡Prompt de Blog copiado al portapapeles!'); } }">
-                                <div class="flex justify-between items-center mb-2">
-                                    <label class="block text-xs font-bold uppercase text-gray-500">Prompt para Entradas de Blog</label>
-                                    <button type="button" @click="copyText()" class="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-gray-200">
-                                        <i class="fa-regular fa-copy"></i> Copiar Prompt
-                                    </button>
-                                </div>
-                                <textarea name="ai_prompt_posts" x-ref="promptPosts" rows="16" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed">{{ $settings['ai_prompt_posts'] ?? "Actúa como un redactor SEO experto y estructurador de contenido web. Escribe una entrada de blog detallada, escaneable y persuasiva.
+                        $defaultPromptPosts = <<<'TEXT'
+Actúa como un redactor SEO experto y estructurador de contenido web. Escribe una entrada de blog detallada, escaneable y persuasiva.
 
 PALETA Y TIPOGRAFÍA DINÁMICAS (tailwind.config):
 - Primario Oscuro: bg-brandDark o text-brandDark
@@ -806,14 +788,42 @@ REQUISITOS DEL FORMATO:
 - Utiliza etiquetas semánticas (<h2>, <h3>, <p>, <ul>, <li>, <strong>).
 - Utiliza clases de Tailwind CSS para darle formato y espaciado (ej. text-brandGray, mb-4, text-2xl, font-bold, rounded-2xl).
 - Para títulos principales usa text-brandDark y para palabras clave, citas o acentos visuales usa text-brandLight.
-- Si incluyes un bloque desplegable de Preguntas Frecuentes (FAQ) al final, puedes usar Alpine.js 3.x con x-collapse y style=\"display: none;\" en los paneles cerrados (sin agregar <script> CDN).
+- Si incluyes un bloque desplegable de Preguntas Frecuentes (FAQ) al final, puedes usar Alpine.js 3.x con x-collapse y style="display: none;" en los paneles cerrados (sin agregar <script> CDN).
 
 ESTRUCTURA SOLICITADA:
 1. Un título h2 atrapante.
 2. Una introducción ganadora enfocada en la intención de búsqueda.
 3. Al menos 3 subtítulos h3 con contenido de valor, listas o cajas destacadas.
 4. Una conclusión con un Call to Action (Llamado a la acción) en un bloque visual atractivo.
-5. Sugiere también una descripción breve (excerpt) de máximo 155 caracteres." }}</textarea>
+5. Sugiere también una descripción breve (excerpt) de máximo 155 caracteres.
+TEXT;
+                    @endphp
+
+                    <div x-show="activeTab === 'prompts'" style="display: none;" class="space-y-6">
+                        <div class="border-b pb-2">
+                            <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark">Instrucciones Base para IA</h3>
+                            <p class="text-xs text-gray-500 mt-1">Estas reglas base se combinan automáticamente con tu Tailwind Config, Directorio de Contacto y Turnstile cada vez que generas un módulo o página.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-8">
+                            <div x-data="{ copyText() { navigator.clipboard.writeText($refs.promptPages.value); alert('¡Prompt de Páginas copiado al portapapeles!'); } }">
+                                <div class="flex justify-between items-center mb-2">
+                                    <label class="block text-xs font-bold uppercase text-gray-500">Prompt Base para Páginas y Módulos</label>
+                                    <button type="button" @click="copyText()" class="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-gray-200">
+                                        <i class="fa-regular fa-copy"></i> Copiar Prompt
+                                    </button>
+                                </div>
+                                <textarea name="ai_prompt_pages" x-ref="promptPages" rows="16" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed">{{ $settings['ai_prompt_pages'] ?? $defaultPromptPages }}</textarea>
+                            </div>
+
+                            <div x-data="{ copyText() { navigator.clipboard.writeText($refs.promptPosts.value); alert('¡Prompt de Blog copiado al portapapeles!'); } }">
+                                <div class="flex justify-between items-center mb-2">
+                                    <label class="block text-xs font-bold uppercase text-gray-500">Prompt para Entradas de Blog</label>
+                                    <button type="button" @click="copyText()" class="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-gray-200">
+                                        <i class="fa-regular fa-copy"></i> Copiar Prompt
+                                    </button>
+                                </div>
+                                <textarea name="ai_prompt_posts" x-ref="promptPosts" rows="16" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition font-mono text-xs text-gray-600 leading-relaxed">{{ $settings['ai_prompt_posts'] ?? $defaultPromptPosts }}</textarea>
                             </div>
                         </div>
                     </div>
