@@ -3,23 +3,45 @@
 @section('content')
     @php
         $previewTenantSlug = request()->route('tenantSlug');
+        $blogIndexUrl = $previewTenantSlug
+            ? route('tenant.preview.blog.index', $previewTenantSlug)
+            : route('blog.index');
     @endphp
 
     <div class="py-24 bg-gray-50/50 min-h-screen">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            
+
             <!-- ENCABEZADO AGNOSTICO Y DINAMICO -->
-            <div class="text-center max-w-3xl mx-auto mb-16 space-y-4">
+            <div class="text-center max-w-3xl mx-auto mb-12 space-y-4">
                 <span class="bg-gray-100 text-gray-700 text-xs font-bold uppercase tracking-widest px-4 py-1.5 rounded-full inline-block shadow-sm border border-gray-200">
                     Artículos & Novedades
                 </span>
                 <h1 class="text-4xl md:text-5xl font-black text-gray-900 tracking-tight leading-tight">
-                    Blog de {{ $globalSettings['site_name'] ?? 'Noticias' }}
+                    {{ isset($activeCategory) && $activeCategory ? $activeCategory->name : 'Blog de ' . ($globalSettings['site_name'] ?? 'Noticias') }}
                 </h1>
                 <p class="text-lg text-gray-500 leading-relaxed">
-                    {{ $globalSettings['site_description'] ?? 'Explora nuestras últimas publicaciones, guías y contenido de interés.' }}
+                    {{ isset($activeCategory) && $activeCategory && $activeCategory->description
+                        ? $activeCategory->description
+                        : ($globalSettings['site_description'] ?? 'Explora nuestras últimas publicaciones, guías y contenido de interés.') }}
                 </p>
             </div>
+
+            <!-- FILTRO DE CATEGORÍAS -->
+            @if(isset($categories) && $categories->isNotEmpty())
+                <div class="flex flex-wrap justify-center gap-2 mb-12">
+                    <a href="{{ $blogIndexUrl }}"
+                       class="px-4 py-2 rounded-full text-xs font-bold transition border {{ !($activeCategory ?? null) ? 'bg-gray-900 text-white border-gray-900 shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400 hover:text-gray-900' }}">
+                        Todos
+                    </a>
+                    @foreach($categories as $cat)
+                        <a href="{{ $blogIndexUrl . '?categoria=' . urlencode($cat->slug) }}"
+                           class="px-4 py-2 rounded-full text-xs font-bold transition border {{ ($activeCategory?->id === $cat->id) ? 'bg-gray-900 text-white border-gray-900 shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400 hover:text-gray-900' }}">
+                            {{ $cat->name }}
+                            <span class="opacity-60 ml-1">({{ $cat->posts_count }})</span>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
 
             <!-- GRILLA DE ARTICULOS -->
             @if($posts->count() > 0)
@@ -32,7 +54,7 @@
                         @endphp
 
                         <article class="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-xl transition-all duration-300 flex flex-col group hover:-translate-y-1">
-                            
+
                             <!-- Imagen destacada -->
                             <a href="{{ $articleUrl }}" class="block aspect-video bg-gray-100 overflow-hidden relative">
                                 @if($post->featured_image)
@@ -41,6 +63,12 @@
                                     <div class="w-full h-full flex items-center justify-center text-gray-300 bg-gray-50">
                                         <i class="fa-solid fa-newspaper text-4xl"></i>
                                     </div>
+                                @endif
+
+                                @if($post->category)
+                                    <span class="absolute top-4 left-4 bg-white/90 backdrop-blur-sm text-gray-900 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm">
+                                        {{ $post->category->name }}
+                                    </span>
                                 @endif
                             </a>
 
@@ -56,7 +84,7 @@
                                 </h2>
 
                                 <p class="text-gray-500 text-sm mb-6 flex-1 line-clamp-3 leading-relaxed">
-                                    {{ $post->excerpt ?? Str::limit(strip_tags($post->content), 120) }}
+                                    {{ $post->excerpt ?? \Illuminate\Support\Str::limit(strip_tags($post->content), 120) }}
                                 </p>
 
                                 <a href="{{ $articleUrl }}" class="font-bold text-gray-900 group-hover:text-gray-600 transition-colors inline-flex items-center gap-2 text-sm mt-auto">
@@ -77,8 +105,19 @@
                     <div class="w-16 h-16 bg-gray-50 text-gray-400 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4">
                         <i class="fa-solid fa-newspaper"></i>
                     </div>
-                    <h3 class="text-lg font-bold text-gray-800 mb-1">Próximamente nuevos artículos</h3>
-                    <p class="text-sm text-gray-500">Estamos preparando contenido de valor para compartirlo contigo muy pronto.</p>
+                    <h3 class="text-lg font-bold text-gray-800 mb-1">
+                        {{ ($activeCategory ?? null) ? 'No hay artículos en esta categoría' : 'Próximamente nuevos artículos' }}
+                    </h3>
+                    <p class="text-sm text-gray-500">
+                        {{ ($activeCategory ?? null)
+                            ? 'Explora otras categorías o vuelve al listado completo.'
+                            : 'Estamos preparando contenido de valor para compartirlo contigo muy pronto.' }}
+                    </p>
+                    @if($activeCategory ?? null)
+                        <a href="{{ $blogIndexUrl }}" class="inline-block mt-4 text-xs font-bold text-gray-900 underline">
+                            Ver todos los artículos
+                        </a>
+                    @endif
                 </div>
             @endif
 

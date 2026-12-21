@@ -11,6 +11,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Setting;
 use App\Models\Tenant;
+use App\Services\CatalogKnowledgeService;
 use App\Services\GeminiService;
 use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -45,21 +46,21 @@ class WidgetController extends Controller
             ->pluck('value', 'key')
             ->toArray();
 
-        $botName     = $settings['chatbot_name'] ?? ($tenant->name . ' AI');
-        $welcomeMsg  = $settings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué puedo ayudarte hoy?';
-        $brandDark   = $settings['brand_dark'] ?? '#1a0b5e';
-        $brandLight  = $settings['brand_light'] ?? '#6366f1';
-        $chatApiUrl  = rtrim(url('/'), '/') . '/api/v1/widget/chat';
+        $botName    = $settings['chatbot_name'] ?? ($tenant->name . ' AI');
+        $welcomeMsg = $settings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué puedo ayudarte hoy?';
+        $brandDark  = $settings['brand_dark'] ?? '#1a0b5e';
+        $brandLight = $settings['brand_light'] ?? '#6366f1';
+        $chatApiUrl = rtrim(url('/'), '/') . '/api/v1/widget/chat';
 
         $config = [
-            'apiKey'              => $tenant->api_key,
-            'chatUrl'             => $chatApiUrl,
-            'botName'             => $botName,
-            'welcome'             => $welcomeMsg,
-            'brandDark'           => $brandDark,
-            'brandLight'          => $brandLight,
-            'googleAdsId'         => trim((string) ($tenant->google_ads_id ?? '')),
-            'googleAdsLabel'      => trim((string) ($tenant->google_ads_conversion_label ?? '')),
+            'apiKey'         => $tenant->api_key,
+            'chatUrl'        => $chatApiUrl,
+            'botName'        => $botName,
+            'welcome'        => $welcomeMsg,
+            'brandDark'      => $brandDark,
+            'brandLight'     => $brandLight,
+            'googleAdsId'    => trim((string) ($tenant->google_ads_id ?? '')),
+            'googleAdsLabel' => trim((string) ($tenant->google_ads_conversion_label ?? '')),
         ];
 
         $jsonConfig = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -130,7 +131,7 @@ class WidgetController extends Controller
         return saved;
     }
 
-    const attribution = syncAttribution();
+    syncAttribution();
 
     // Exponer helper global por si el sitio externo envía formularios vía fetch/AJAX
     window.WebiconicaTracking = {
@@ -235,6 +236,8 @@ class WidgetController extends Controller
             }
             .wk-msg.bot { background: #fff; color: #1e293b; border: 1px solid #e2e8f0; align-self: flex-start; border-bottom-left-radius: 4px; }
             .wk-msg.user { background: \${CFG.brandDark}; color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+            .wk-msg a { color: \${CFG.brandLight}; text-decoration: underline; word-break: break-all; font-weight: 600; }
+            .wk-msg.user a { color: #fff; }
             .wk-form {
                 display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e2e8f0;
             }
@@ -279,10 +282,49 @@ class WidgetController extends Controller
     const inputEl = shadow.getElementById('wkInput');
     const sendEl = shadow.getElementById('wkSend');
 
+    // Render seguro de texto + enlaces clicables (sin innerHTML / sin riesgo XSS)
+    function renderMessageContent(container, text) {
+        container.textContent = '';
+        const str = String(text || '');
+        const urlRegex = /(https?:\/\/[^\\s<>"']+)/g;
+        let lastIndex = 0;
+        let match;
+
+        while ((match = urlRegex.exec(str)) !== null) {
+            if (match.index > lastIndex) {
+                container.appendChild(document.createTextNode(str.slice(lastIndex, match.index)));
+            }
+
+            let rawUrl = match[0];
+            let trailing = '';
+            const punctMatch = rawUrl.match(/([.,;:!?)]+)$/);
+            if (punctMatch) {
+                trailing = punctMatch[1];
+                rawUrl = rawUrl.slice(0, -trailing.length);
+            }
+
+            const a = document.createElement('a');
+            a.href = rawUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = rawUrl;
+            container.appendChild(a);
+
+            if (trailing) {
+                container.appendChild(document.createTextNode(trailing));
+            }
+            lastIndex = match.index + match[0].length;
+        }
+
+        if (lastIndex < str.length) {
+            container.appendChild(document.createTextNode(str.slice(lastIndex)));
+        }
+    }
+
     function appendMsg(role, text) {
         const div = document.createElement('div');
         div.className = 'wk-msg ' + (role === 'user' ? 'user' : 'bot');
-        div.textContent = text;
+        renderMessageContent(div, text);
         msgsEl.appendChild(div);
         msgsEl.scrollTop = msgsEl.scrollHeight;
         return div;
@@ -332,7 +374,9 @@ class WidgetController extends Controller
 
             const data = await res.json();
             const reply = data.reply || 'Gracias por escribirnos. ¿Podrías compartirme tu nombre y WhatsApp para atenderte?';
-            typingEl.textContent = reply;
+            renderMessageContent(typingEl, reply);
+            msgsEl.scrollTop = msgsEl.scrollHeight;
+
             history.push({ role: 'assistant', content: reply });
             try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(history.slice(-12))); } catch (err) {}
 
@@ -341,7 +385,7 @@ class WidgetController extends Controller
                 fireGoogleAdsLeadConversion(data);
             }
         } catch (err) {
-            typingEl.textContent = 'Hubo un problema de conexión. Por favor intenta de nuevo.';
+            renderMessageContent(typingEl, 'Hubo un problema de conexión. Por favor intenta de nuevo.');
         } finally {
             sendEl.disabled = false;
             inputEl.focus();
@@ -358,10 +402,13 @@ JS;
 
     /**
      * Endpoint POST /api/v1/widget/chat
-     * Responde con IA descontando de la billetera del Tenant, unifica el lead y conserva atribución.
+     * Responde con IA descontando de la billetera del Tenant, consulta el catálogo, unifica el lead y conserva atribución.
      */
-    public function chat(Request $request, GeminiService $gemini): JsonResponse
-    {
+    public function chat(
+        Request $request,
+        GeminiService $gemini,
+        CatalogKnowledgeService $catalogKnowledge
+    ): JsonResponse {
         $apiKey = trim((string) ($request->header('X-API-Key') ?? $request->input('api_key', '')));
         $tenant = $apiKey !== ''
             ? Tenant::where('api_key', $apiKey)->where('is_active', true)->first()
@@ -371,7 +418,7 @@ JS;
             return response()->json(['reply' => 'Asistente no autorizado.'], 401);
         }
 
-        // CRÍTICO: Fijar el TenantContext antes de consultar Settings o invocar GeminiService/AiWalletService
+        // CRÍTICO: Fijar el TenantContext antes de consultar Settings, CatalogKnowledgeService o GeminiService/AiWalletService
         TenantContext::set($tenant);
 
         $validated = $request->validate([
@@ -412,8 +459,10 @@ JS;
             ? $settings['chatbot_model']
             : (!empty($settings['ai_default_model']) ? $settings['ai_default_model'] : 'gemini-3.5-flash-lite');
 
-        // Conocimiento dinámico del negocio cacheado por Tenant
-        $siteKnowledge = Cache::remember("widget_knowledge_tenant_{$tenant->id}_v2", 600, function () use ($tenant) {
+        $baseUrl = $this->resolveBaseUrl($tenant);
+
+        // Conocimiento dinámico del negocio cacheado por Tenant (Páginas, Blog y Teléfonos)
+        $siteKnowledge = Cache::remember("widget_knowledge_tenant_{$tenant->id}_v4", 600, function () use ($tenant, $settings, $baseUrl) {
             $parts = [];
 
             if (Schema::hasTable('pages')) {
@@ -425,11 +474,11 @@ JS;
                 }
 
                 $pages = $pageQuery->limit(15)->get(['title', 'slug', 'meta_description'])
-                    ->map(fn ($p) => "- Página: {$p->title} (/{$p->slug}): {$p->meta_description}")
+                    ->map(fn ($p) => "- Página: {$p->title} ({$baseUrl}/" . ltrim($p->slug, '/') . "): {$p->meta_description}")
                     ->implode("\n");
 
                 if ($pages !== '') {
-                    $parts[] = $pages;
+                    $parts[] = "PÁGINAS Y SERVICIOS:\n" . $pages;
                 }
             }
 
@@ -440,18 +489,45 @@ JS;
                 } elseif (Schema::hasColumn('posts', 'is_published')) {
                     $postQuery->where('is_published', true);
                 }
+                if (Schema::hasColumn('posts', 'published_at')) {
+                    $postQuery->where(function ($q) {
+                        $q->whereNull('published_at')->orWhere('published_at', '<=', now());
+                    });
+                }
 
-                $posts = $postQuery->latest()->take(5)->get(['title', 'excerpt'])
-                    ->map(fn ($p) => "- Artículo: {$p->title}: {$p->excerpt}")
+                $posts = $postQuery->latest('published_at')->take(5)->get(['title', 'slug', 'excerpt'])
+                    ->map(fn ($p) => "- Artículo: {$p->title} ({$baseUrl}/blog/{$p->slug}): {$p->excerpt}")
                     ->implode("\n");
 
                 if ($posts !== '') {
-                    $parts[] = $posts;
+                    $parts[] = "ARTÍCULOS RECIENTES DEL BLOG:\n" . $posts;
                 }
             }
 
-            return trim(implode("\n", $parts));
+            $phoneLines = [];
+            if (!empty($settings['contact_directory_json'])) {
+                $dir = json_decode($settings['contact_directory_json'], true);
+                foreach ($dir['phones'] ?? [] as $ph) {
+                    if (empty($ph['number'])) continue;
+                    $clean = preg_replace('/[^0-9]/', '', $ph['number']);
+                    $wa = !empty($ph['is_whatsapp']) ? " | WhatsApp: https://wa.me/{$clean}" : '';
+                    $phoneLines[] = "- {$ph['label']}: {$ph['number']}{$wa}";
+                }
+            }
+            if (empty($phoneLines) && !empty($settings['whatsapp_number'])) {
+                $cleanMain = preg_replace('/[^0-9]/', '', $settings['whatsapp_number']);
+                $phoneLines[] = "- WhatsApp Oficial: {$settings['whatsapp_number']} (https://wa.me/{$cleanMain})";
+            }
+            if (!empty($phoneLines)) {
+                $parts[] = "TELÉFONOS Y WHATSAPP OFICIALES:\n" . implode("\n", $phoneLines);
+            }
+
+            return trim(implode("\n\n", $parts));
         });
+
+        // Conocimiento dinámico del Catálogo (cacheado + priorizado según el mensaje del visitante)
+        $catalogContext = $catalogKnowledge->buildPromptContext($validated['message']);
+        $fullKnowledge  = trim($siteKnowledge . ($catalogContext !== '' ? "\n\n" . $catalogContext : ''));
 
         $historyText = collect($validated['history'] ?? [])
             ->map(fn ($m) => (($m['role'] ?? 'user') === 'user' ? 'Visitante: ' : 'Asistente: ') . ($m['content'] ?? ''))
@@ -461,13 +537,14 @@ JS;
 INSTRUCCIONES DEL NEGOCIO ({$tenant->name}):
 {$botContext}
 
-INFORMACIÓN DEL SITIO WEB:
-{$siteKnowledge}
+INFORMACIÓN DEL SITIO WEB Y CATÁLOGO:
+{$fullKnowledge}
 
 REGLAS DE CONVERSACIÓN Y CAPTURA DE PROSPECTOS:
-1. Responde de forma cordial, clara y concisa (máximo 3-4 líneas).
-2. Si el visitante muestra interés en cotizar, agendar o recibir información personalizada, pídele su nombre y número de WhatsApp (o correo).
-3. En cuanto el visitante proporcione su nombre junto con su teléfono o correo electrónico, marca "lead_captured": true y extrae los datos limpios.
+1. Responde siempre en español, de forma cordial, clara y concisa (máximo 3-4 líneas).
+2. Usa únicamente información real del sitio y del catálogo. Si preguntan por un producto o servicio del catálogo, comparte su precio exacto y enlace directo; si dice "Precio a cotizar" o no tienes el dato, pide su nombre y WhatsApp para cotizarle personalmente.
+3. Si el visitante muestra interés en cotizar, agendar o recibir información personalizada, pídele su nombre y número de WhatsApp (o correo).
+4. En cuanto el visitante proporcione su nombre junto con su teléfono o correo electrónico, marca "lead_captured": true y extrae los datos limpios.
 
 HISTORIAL RECIENTE:
 {$historyText}
@@ -477,7 +554,7 @@ MENSAJE ACTUAL DEL VISITANTE:
 EOT;
 
         $schema = [
-            'type' => 'OBJECT',
+            'type'       => 'OBJECT',
             'properties' => [
                 'reply'         => ['type' => 'STRING'],
                 'lead_captured' => ['type' => 'BOOLEAN'],
@@ -520,7 +597,7 @@ EOT;
         $leadId = null;
 
         if ($leadCaptured && ($leadPhone !== '' || $leadEmail !== '')) {
-            $tracking = $validated['tracking'] ?? [];
+            $tracking        = $validated['tracking'] ?? [];
             $phoneNormalized = $leadPhone !== '' ? Lead::normalizePhone($leadPhone) : null;
 
             // Buscar lead existente por teléfono o correo dentro del mismo Tenant (sin duplicar)
@@ -602,6 +679,20 @@ EOT;
             'email'         => $leadEmail,
             'phone'         => $leadPhone,
         ]);
+    }
+
+    protected function resolveBaseUrl(Tenant $tenant): string
+    {
+        if (!empty($tenant->custom_domain)) {
+            $domain = preg_replace('#^https?://#i', '', trim($tenant->custom_domain));
+            return 'https://' . rtrim($domain, '/');
+        }
+
+        if ($tenant->id !== 1 && !empty($tenant->slug)) {
+            return rtrim(url("/s/{$tenant->slug}"), '/');
+        }
+
+        return rtrim(url('/'), '/');
     }
 
     /**

@@ -86,6 +86,76 @@
                         Crear solo como «Chat + CRM» (sin páginas ni blog)
                     </label>
 
+                    @if($sites->isNotEmpty())
+    <div x-data="{ sourceId: '' }" class="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-4">
+        <div>
+            <label class="block text-xs font-bold uppercase text-indigo-950 mb-1.5">
+                <i class="fa-solid fa-clone text-indigo-600 mr-1"></i> Duplicar desde un sitio existente (Opcional)
+            </label>
+            <select name="source_tenant_id" x-model="sourceId"
+                    class="w-full px-3.5 py-2.5 bg-white rounded-xl border border-indigo-200 text-sm font-semibold text-gray-800 focus:outline-none focus:border-indigo-500">
+                <option value="">-- Crear sitio en blanco (desde cero) --</option>
+                @foreach($sites as $siteOption)
+                    <option value="{{ $siteOption->id }}">
+                        Clonar: {{ $siteOption->name }} {{ $siteOption->custom_domain ? '(' . $siteOption->custom_domain . ')' : '' }}
+                    </option>
+                @endforeach
+            </select>
+            <p class="text-[11px] text-indigo-900/70 mt-1">
+                Copia la estructura elegida al nuevo sitio; después podrás editar cada uno de forma 100% independiente.
+            </p>
+        </div>
+
+        <div x-show="sourceId !== ''" x-transition style="display: none;" class="space-y-3 pt-2 border-t border-indigo-200/80">
+            <span class="block text-[11px] font-bold uppercase text-indigo-950">¿Qué deseas copiar?</span>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-100 cursor-pointer">
+                    <input type="hidden" name="clone_settings" value="0">
+                    <input type="checkbox" name="clone_settings" value="1" checked class="rounded text-indigo-600">
+                    <span class="font-semibold text-gray-800">Configuración, Diseño y Logos</span>
+                </label>
+
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-100 cursor-pointer">
+                    <input type="hidden" name="clone_menus" value="0">
+                    <input type="checkbox" name="clone_menus" value="1" checked class="rounded text-indigo-600">
+                    <span class="font-semibold text-gray-800">Menús (Header y Footer)</span>
+                </label>
+
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-100 cursor-pointer">
+                    <input type="hidden" name="clone_pages" value="0">
+                    <input type="checkbox" name="clone_pages" value="1" checked class="rounded text-indigo-600">
+                    <span class="font-semibold text-gray-800">Páginas y Portada</span>
+                </label>
+
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-100 cursor-pointer">
+                    <input type="hidden" name="clone_media" value="0">
+                    <input type="checkbox" name="clone_media" value="1" checked class="rounded text-indigo-600">
+                    <span class="font-semibold text-gray-800">Imágenes / Medios</span>
+                </label>
+
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-100 cursor-pointer">
+                    <input type="hidden" name="clone_catalog" value="0">
+                    <input type="checkbox" name="clone_catalog" value="1" class="rounded text-indigo-600">
+                    <span class="font-semibold text-gray-800">Catálogo y Categorías</span>
+                </label>
+
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-100 cursor-pointer">
+                    <input type="hidden" name="clone_blog" value="0">
+                    <input type="checkbox" name="clone_blog" value="1" class="rounded text-indigo-600">
+                    <span class="font-semibold text-gray-800">Blog y Categorías</span>
+                </label>
+            </div>
+
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-indigo-900 cursor-pointer pt-1">
+                <input type="hidden" name="clone_replace_brand_name" value="0">
+                <input type="checkbox" name="clone_replace_brand_name" value="1" checked class="rounded text-indigo-600">
+                <span>Reemplazar automáticamente el nombre de marca en descripción, copyright y textos del chatbot</span>
+            </label>
+        </div>
+    </div>
+@endif
+
                     <button type="submit"
                             class="px-6 py-2.5 rounded-xl bg-brandDark hover:bg-brandLight text-white font-bold text-xs shadow-sm transition shrink-0">
                         <i class="fas fa-plus mr-1.5"></i> Crear Sitio y Comenzar a Editar

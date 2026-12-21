@@ -828,6 +828,9 @@ function aiContentAssistant(moduleName, defaultModel) {
                     }
                     window.dispatchEvent(new CustomEvent('ai-full-page-generated', { detail: { html: d.content } }));
                 }
+                if (d.post_category_id) {
+                    this.setFieldValue(['[name="post_category_id"]', '#post_category_id'], String(d.post_category_id));
+                }
 
                 if (d.slug) this.setFieldValue(['[name="slug"]', '#slug'], d.slug);
                 if (d.meta_title) this.setFieldValue(['[name="meta_title"]', '#meta_title'], d.meta_title);

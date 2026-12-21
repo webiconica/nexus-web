@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
 use App\Http\Controllers\Admin\PostController as AdminPostController;
+use App\Http\Controllers\Admin\PostCategoryController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\MenuController as AdminMenuController;
 use App\Http\Controllers\Admin\MediaController;
@@ -41,9 +42,18 @@ use App\Http\Controllers\Admin\AiWalletController;
 use App\Http\Controllers\Admin\BillingController;
 use App\Http\Controllers\Api\StripeWebhookController;
 
-use Illuminate\Support\Facades\Schedule;
+use App\Http\Controllers\Admin\ProductAiController;
+use App\Http\Controllers\CatalogController;
+
+use App\Http\Controllers\Admin\ProductCategoryController;
+use App\Http\Controllers\Admin\ProductController;
+
+use App\Http\Controllers\HomeController;
 
 // RUTA PÚBLICA PRINCIPAL
+// RUTA PÚBLICA PRINCIPAL
+Route::get('/', [HomeController::class, 'index'])->name('home');
+/*
 Route::get('/', function () {
     $page = Schema::hasTable('pages')
         ? Page::where('slug', 'inicio')->first()
@@ -51,8 +61,7 @@ Route::get('/', function () {
 
     return view('welcome', compact('page'));
 })->name('home');
-
-Schedule::command('tenants:grant-annual-monthly-credits')->dailyAt('02:00');
+*/
 
 // Webhook oficial de Stripe (POST /api/webhooks/stripe — sin CSRF)
 Route::post('/api/webhooks/stripe', [StripeWebhookController::class, 'handle'])
@@ -74,6 +83,11 @@ Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap')
 // BLOG PÚBLICO
 Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/{slug}', [BlogController::class, 'show'])->name('blog.show');
+
+// Catálogo público (dominio propio)
+Route::get('/catalogo', [CatalogController::class, 'index'])->name('catalog.index');
+Route::get('/catalogo/categoria/{slug}', [CatalogController::class, 'category'])->name('catalog.category');
+Route::get('/catalogo/{slug}', [CatalogController::class, 'show'])->name('catalog.show');
 
 Route::get('/demo-blade', function () {
     return view('demo-video');
@@ -133,8 +147,28 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::delete('/menu/{menuItem}', [AdminMenuController::class, 'destroy'])->name('menu.destroy');
     Route::post('/menu/reorder', [AdminMenuController::class, 'reorder'])->name('menu.reorder');
 
-    // Blog / Entradas
-    Route::resource('posts', AdminPostController::class);
+    // Blog: Categorías y Entradas (categorias siempre antes de posts)
+    Route::resource('posts/categorias', PostCategoryController::class)
+        ->parameters(['categorias' => 'postCategory'])
+        ->names('post-categories')
+        ->except(['create', 'show', 'edit']);
+
+    Route::resource('posts', AdminPostController::class)
+        ->except(['show']);
+
+    // Extractor IA para Productos / Fichas técnicas (antes de productos/{product})
+    Route::post('/productos/ia/extraer', [ProductAiController::class, 'extract'])->name('products.ai.extract');
+
+    // Catálogo: Categorías y Productos (categorias antes de productos)
+    Route::resource('productos/categorias', ProductCategoryController::class)
+        ->parameters(['categorias' => 'category'])
+        ->names('product-categories')
+        ->except(['create', 'show', 'edit']);
+
+    Route::resource('productos', ProductController::class)
+        ->parameters(['productos' => 'product'])
+        ->names('products')
+        ->except(['show']);
 
     // Configuración Global
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
@@ -154,7 +188,7 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::post('/ai/refine-module', [AiContentController::class, 'refineModule'])->name('ai.refine-module');
     Route::post('/settings/generate-theme', [SettingController::class, 'generateTheme'])->name('settings.generate-theme');
     Route::post('/settings/generate-description', [SettingController::class, 'generateDescription'])
-    ->name('settings.generate-description');
+        ->name('settings.generate-description');
 
     // Módulo Protagonista: CRM Omnicanal & Embudo
     Route::get('/crm', [CrmController::class, 'index'])->name('crm.index');
@@ -179,21 +213,20 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
         Route::patch('/clientes/{tenant}/toggle', [TenantController::class, 'toggleStatus'])->name('tenants.toggle');
         Route::post('/clientes/{tenant}/recargar-ia', [TenantController::class, 'topupAiCredit'])->name('tenants.ai-topup');
         Route::post('/clientes/{tenant}/reiniciar-ia', [TenantController::class, 'resetAiUsage'])->name('tenants.ai-reset');
-
     });
 
     // Cambio rápido de sitio activo (disponible para Super Admin y Admin con múltiples sitios)
     Route::post('/cambiar-sitio/{tenant}', [TenantSwitchController::class, 'switch'])
         ->name('tenants.switch');
 
-        // Panel "Mis Sitios" y creación de sitios adicionales por el propio cliente
+    // Panel "Mis Sitios" y creación de sitios adicionales por el propio cliente
     Route::get('/mis-sitios', [ClientSiteController::class, 'index'])->name('sites.index');
     Route::post('/mis-sitios', [ClientSiteController::class, 'store'])->name('sites.store');
 
+    // Billetera de IA & Facturación Stripe
     Route::get('/ia-saldo', [AiWalletController::class, 'index'])->name('ai-wallet.index');
     Route::post('/ia-saldo/comprar/{pack}', [AiWalletController::class, 'checkout'])->name('ai-wallet.checkout');
 
-    // Dentro de Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(...)
     Route::get('/facturacion', [BillingController::class, 'index'])->name('billing.index');
     Route::post('/facturacion/suscribir/{plan}', [BillingController::class, 'subscribe'])->name('billing.subscribe');
     Route::post('/facturacion/portal', [BillingController::class, 'portal'])->name('billing.portal');
@@ -209,9 +242,14 @@ Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])
     ->middleware(['auth', 'verified', 'role:Super Admin|Admin'])
     ->name('leads.destroy');
 
-
 // VISTA PREVIA PÚBLICA POR TENANT (Ideal para local 127.0.0.1 y clientes sin dominio propio aún)
 Route::prefix('s/{tenantSlug}')->name('tenant.preview.')->group(function () {
+
+    Route::get('/', function (\Illuminate\Http\Request $request, string $tenantSlug) {
+        return app(HomeController::class)->index($request);
+    })->name('home');
+    
+    /*
     Route::get('/', function (string $tenantSlug) {
         $page = Schema::hasTable('pages')
             ? Page::where('slug', 'inicio')->first()
@@ -219,29 +257,38 @@ Route::prefix('s/{tenantSlug}')->name('tenant.preview.')->group(function () {
 
         return view('welcome', compact('page'));
     })->name('home');
+    */
 
-    Route::get('/sitemap.xml', function (string $tenantSlug) {
-        return app(SitemapController::class)->index();
-    })->name('sitemap');
+    Route::get('/robots.txt', [RobotsController::class, 'index'])->name('robots');
+    Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 
-    Route::get('/blog', function (string $tenantSlug) {
-        return app(BlogController::class)->index();
+    Route::get('/blog', function (\Illuminate\Http\Request $request, string $tenantSlug) {
+        return app(BlogController::class)->index($request);
     })->name('blog.index');
 
     Route::get('/blog/{slug}', function (string $tenantSlug, string $slug) {
         return app(BlogController::class)->show($slug);
     })->name('blog.show');
 
-    // ROBOTS.TXT Y SITEMAP DINÁMICOS POR TENANT
-    Route::get('/robots.txt', [RobotsController::class, 'index'])->name('robots');
-    Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
+    // Catálogo en vista previa (/s/{tenantSlug}/catalogo)
+    Route::get('/catalogo', function (\Illuminate\Http\Request $request, string $tenantSlug) {
+        return app(CatalogController::class)->index($request);
+    })->name('catalog.index');
+
+    Route::get('/catalogo/categoria/{slug}', function (\Illuminate\Http\Request $request, string $tenantSlug, string $slug) {
+        return app(CatalogController::class)->category($request, $slug);
+    })->name('catalog.category');
+
+    Route::get('/catalogo/{slug}', function (\Illuminate\Http\Request $request, string $tenantSlug, string $slug) {
+        return app(CatalogController::class)->show($request, $slug);
+    })->name('catalog.show');
 
     Route::get('/{slug}', function (string $tenantSlug, string $slug) {
         return app(PageController::class)->show($slug);
     })->name('pages.show');
 });
 
-require __DIR__.'/auth.php';
+require __DIR__ . '/auth.php';
 
 // RUTA DINÁMICA CATCH-ALL (Siempre al final absoluto del archivo)
 Route::get('/{slug}', [PageController::class, 'show'])->name('pages.show');

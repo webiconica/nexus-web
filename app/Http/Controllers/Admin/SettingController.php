@@ -66,11 +66,18 @@ class SettingController extends Controller
             'header_sticky',
             'header_show_cta',
             'header_topbar_enabled',
-            'footer_show_socials',
-            'footer_show_contact',
             'header_show_brand_text',
             'header_logo_overflow',
+            'header_show_cart',
+            'footer_show_socials',
+            'footer_show_contact',
             'footer_show_brand_text',
+            'footer_show_recent_posts',
+            'footer_show_product_categories',
+            'footer_show_cart_link',
+            'blog_auto_drafts_enabled',
+            'blog_auto_ideate_enabled',
+            'home_show_custom_hero',
         ];
 
         foreach ($booleanKeys as $boolKey) {
@@ -123,6 +130,9 @@ class SettingController extends Controller
         // 3. Limpiar caché específica del tenant activo
         Cache::forget('global_settings');
         Cache::forget("global_settings_tenant_{$tenantId}");
+        Cache::forget("nav_store_categories_tenant_{$tenantId}");
+        Cache::forget("nav_blog_categories_tenant_{$tenantId}");
+        Cache::forget("footer_recent_posts_tenant_{$tenantId}");
 
         return redirect()
             ->back()

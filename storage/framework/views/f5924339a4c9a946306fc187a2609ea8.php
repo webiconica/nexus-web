@@ -213,4 +213,47 @@
             </div>
         </div>
     </div>
+
+    <!-- Módulos Independientes de Tienda y Blog en Encabezado -->
+    <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-4">
+        <div>
+            <h4 class="text-xs font-bold uppercase text-gray-800 flex items-center gap-2">
+                <i class="fa-solid fa-layer-group text-indigo-600"></i> Módulos de Tienda y Blog en Encabezado
+            </h4>
+            <p class="text-[11px] text-gray-500 mt-0.5">Activa herramientas de catálogo o blog en el header sin importar el layout del sitio.</p>
+        </div>
+
+        <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
+            <div class="pr-2">
+                <h5 class="text-xs font-bold uppercase text-gray-800">Ícono de Carrito con Contador</h5>
+                <p class="text-[11px] text-gray-500">Muestra el botón del carrito en la barra superior para abrir el drawer de pedido.</p>
+            </div>
+            <label class="inline-flex items-center cursor-pointer shrink-0">
+                <input type="hidden" name="header_show_cart" value="0">
+                <input type="checkbox" name="header_show_cart" value="1" x-model="header.show_cart" class="sr-only peer">
+                <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+            </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+                <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Buscador Rápido</label>
+                <select name="header_search_mode" x-model="header.search_mode" class="w-full px-3 py-2 bg-white rounded-xl border border-gray-200 text-xs font-semibold">
+                    <option value="none">Oculto</option>
+                    <option value="products">Buscar en Catálogo (/catalogo)</option>
+                    <option value="blog">Buscar en Blog (/blog)</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Sub-barra de Categorías</label>
+                <select name="header_subbar_mode" x-model="header.subbar_mode" class="w-full px-3 py-2 bg-white rounded-xl border border-gray-200 text-xs font-semibold">
+                    <option value="none">Oculta</option>
+                    <option value="products">Categorías del Catálogo</option>
+                    <option value="blog">Categorías del Blog</option>
+                </select>
+            </div>
+        </div>
+    </div>
+    
 </div><?php /**PATH C:\laragon\www\nexus-web\resources\views/admin/settings/partials/tab-header.blade.php ENDPATH**/ ?>

@@ -1245,10 +1245,14 @@ REGLAS TÉCNICAS ESTRICTAS DEL CMS (OBLIGATORIAS):
 1. Entrega ÚNICAMENTE fragmentos HTML (<section>...</section>). PROHIBIDO incluir <!DOCTYPE>, <html>, <head>, <body>, <header>, <nav> o <footer>, ya que el CMS los inyecta desde el layout principal.
 2. No uses sintaxis Blade (@if, @foreach, {{ }}) ni variables PHP. Todo debe ser HTML puro.
 3. Usa exclusivamente Tailwind CSS, Alpine.js 3.x (x-data, x-show, @click, @submit.prevent) e íconos de FontAwesome 6 (<i class="fa-solid fa-..."></i> / <i class="fa-brands fa-..."></i>).
-4. En cualquier elemento con x-show que inicie oculto, agrega style="display: none;" para evitar parpadeos al cargar.
-5. Alterna secciones con fondos claros y oscuros usando contenedores amplios (py-20, max-w-7xl mx-auto px-4 sm:px-6 lg:px-8) y diseño 100% responsive.
-6. Garantiza alto contraste en todos los textos, íconos y botones respetando las REGLAS ESTRICTAS DE CONTRASTE Y LEGIBILIDAD indicadas arriba.
-
+4. Plugins de Alpine.js YA cargados en el núcleo (úsalos directamente, NO agregues <script> CDN ni librerías externas):
+   - x-intersect.once (@alpinejs/intersect): animaciones sutiles al hacer scroll o contadores. Nunca ocultes el Hero inicial con opacity-0.
+   - x-collapse (@alpinejs/collapse): acordeones de Preguntas Frecuentes (FAQ), filtros y desplegables con transición suave de altura.
+   - x-trap / x-trap.noscroll (@alpinejs/focus): encerrar el foco del teclado dentro de modales, lightboxes y drawers.
+   - x-mask (@alpinejs/mask): formatear teléfonos, códigos postales o montos en formularios.
+5. En cualquier elemento con x-show que inicie oculto, agrega style="display: none;" para evitar parpadeos al cargar.
+6. Alterna secciones con fondos claros y oscuros usando contenedores amplios (py-20, max-w-7xl mx-auto px-4 sm:px-6 lg:px-8) y diseño 100% responsive.
+7. Garantiza alto contraste en todos los textos, íconos y botones respetando las REGLAS ESTRICTAS DE CONTRASTE Y LEGIBILIDAD indicadas arriba.
 ESTRUCTURA DE SECCIONES REQUERIDA:
 ${selectedSections}
 ${formRulesBlock}

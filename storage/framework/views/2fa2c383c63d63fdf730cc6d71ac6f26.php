@@ -196,6 +196,20 @@
                         </a>
                     <?php endif; ?>
 
+                    <a href="<?php echo e(route('admin.products.index')); ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-semibold transition-all duration-300 <?php echo e(request()->routeIs('admin.products.*') || request()->routeIs('admin.product-categories.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark'); ?>">
+                        <i class="fas fa-box-open w-5 text-center"></i> Catálogo / Productos
+                    </a>
+
+                    <a href="<?php echo e(route('admin.ai-wallet.index')); ?>"
+                       class="flex items-center gap-3 px-4 py-3 rounded-xl font-semibold transition-all duration-300 <?php echo e(request()->routeIs('admin.ai-wallet.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark'); ?>">
+                        <i class="fas fa-wallet w-5 text-center"></i> Saldo IA & Bolsas
+                    </a>
+                    <a href="<?php echo e(route('admin.billing.index')); ?>"
+                       class="flex items-center gap-3 px-4 py-3 rounded-xl font-semibold transition-all duration-300 <?php echo e(request()->routeIs('admin.billing.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark'); ?>">
+                        <i class="fas fa-credit-card w-5 text-center"></i> Suscripción & Facturas
+                    </a>
+
                     <a href="<?php echo e(route('admin.manual.index')); ?>"
                        class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 <?php echo e(request()->routeIs('admin.manual.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark'); ?>">
                         <i class="fas fa-book-open w-5 text-center"></i>

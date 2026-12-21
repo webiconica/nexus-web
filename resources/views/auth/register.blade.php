@@ -9,6 +9,8 @@
     <form method="POST" action="{{ route('register') }}" class="space-y-4" x-data="{ showPass: false }">
         @csrf
 
+        <input type="hidden" name="plan" value="{{ $plan ?? request('plan', 'monthly') }}">
+
         <!-- Nombre completo -->
         <div>
             <label for="name" class="block text-xs font-bold text-slate-700 mb-1">Tu nombre</label>

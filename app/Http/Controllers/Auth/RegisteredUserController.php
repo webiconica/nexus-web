@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\StripeBillingService;
 use App\Services\TenantContext;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -14,25 +15,31 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Spatie\Permission\Models\Role;
 
 class RegisteredUserController extends Controller
 {
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('auth.register');
+        $rawPlan = strtolower((string) $request->query('plan', 'monthly'));
+        $plan    = in_array($rawPlan, ['annual', 'anual'], true) ? 'annual' : 'monthly';
+
+        return view('auth.register', compact('plan'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, StripeBillingService $billing): RedirectResponse
     {
         $request->validate([
             'name'         => ['required', 'string', 'max:255'],
             'company_name' => ['required', 'string', 'max:150'],
             'email'        => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:' . User::class],
             'password'     => ['required', 'confirmed', Rules\Password::defaults()],
+            'plan'         => ['nullable', 'string', 'in:monthly,annual,mensual,anual'],
         ], [
             'company_name.required' => 'Por favor ingresa el nombre de tu empresa o proyecto.',
         ]);
@@ -40,18 +47,27 @@ class RegisteredUserController extends Controller
         // Validación opcional de Cloudflare Turnstile si está configurado en .env
         $this->verifyTurnstile($request);
 
-        $user = DB::transaction(function () use ($request) {
-            $baseSlug = Str::slug($request->company_name) ?: 'empresa';
-            $slug = $baseSlug . '-' . strtolower(Str::random(4));
+        $rawPlan = strtolower((string) $request->input('plan', 'monthly'));
+        $plan    = in_array($rawPlan, ['annual', 'anual'], true) ? 'annual' : 'monthly';
 
-            // 1. Crear el Tenant aislado en modo Chat + CRM
+        [$user, $tenant] = DB::transaction(function () use ($request, $plan) {
+            $baseSlug = Str::slug($request->company_name) ?: 'empresa';
+            $slug     = $baseSlug . '-' . strtolower(Str::random(4));
+
+            // 1. Crear el Tenant aislado pendiente de Checkout (se activa tras ingresar tarjeta en Stripe)
             $tenant = Tenant::create([
-                'name'               => trim($request->company_name),
-                'slug'               => $slug,
-                'plan'               => 'starter',
-                'monthly_chat_limit' => 500,
-                'crm_only_mode'      => true,
-                'is_active'          => true,
+                'name'                    => trim($request->company_name),
+                'slug'                    => $slug,
+                'plan'                    => 'starter',
+                'billing_cycle'           => $plan,
+                'subscription_status'     => 'pending_checkout',
+                'monthly_chat_limit'      => 500,
+                'crm_only_mode'           => false,
+                'is_active'               => false,
+                'ai_unlimited'            => false,
+                'ai_trial_used'           => false,
+                'ai_included_balance_mxn' => 0,
+                'ai_topup_balance_mxn'    => 0,
             ]);
 
             // Fijar el contexto del nuevo Tenant para que BelongsToTenant asigne su ID
@@ -60,7 +76,7 @@ class RegisteredUserController extends Controller
             // 2. Configuraciones iniciales de marca y chatbot para este Tenant
             $initialSettings = [
                 'site_name'       => $tenant->name,
-                'contact_email'   => $request->email,
+                'contact_email'   => strtolower(trim($request->email)),
                 'chatbot_name'    => 'Asistente ' . $tenant->name,
                 'chatbot_welcome' => '¡Hola! 👋 Bienvenido a ' . $tenant->name . '. ¿En qué te podemos ayudar hoy?',
                 'chatbot_context' => "Eres el asistente comercial de {$tenant->name}. Responde con amabilidad, resuelve dudas y solicita nombre y WhatsApp para cotizar o agendar.",
@@ -83,17 +99,34 @@ class RegisteredUserController extends Controller
                 'password'  => Hash::make($request->password),
             ]);
 
-            $adminRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Admin']);
+            $adminRole = Role::firstOrCreate(['name' => 'Admin']);
             $user->assignRole($adminRole);
 
-            return $user;
+            return [$user, $tenant];
         });
 
         event(new Registered($user));
 
         Auth::login($user);
 
-        return redirect()->route('admin.crm.index');
+        // 4. Redirigir a Stripe Checkout (30 días gratis, $0.00 hoy) para activar el tenant y abonar $10 MXN de IA
+        try {
+            $session = $billing->createSubscriptionCheckout(
+                $tenant,
+                $plan,
+                $user->email,
+                route('admin.billing.index') . '?checkout=success&session_id={CHECKOUT_SESSION_ID}',
+                route('admin.billing.index', ['checkout' => 'canceled'])
+            );
+
+            return redirect()->away($session->url);
+        } catch (\Throwable $e) {
+            Log::error("Error creando Checkout tras registro (Tenant {$tenant->id}): " . $e->getMessage());
+
+            return redirect()
+                ->route('admin.billing.index')
+                ->with('error', 'Tu cuenta fue creada, pero no pudimos abrir la pasarela de pago. Selecciona tu plan para activar tus 30 días gratis.');
+        }
     }
 
     protected function verifyTurnstile(Request $request): void

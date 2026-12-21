@@ -6,6 +6,77 @@
         <p class="text-xs text-gray-500 mt-1">Configura manualmente tu paleta y tipografía o genera una propuesta automática con el Botón Mágico.</p>
     </div>
 
+
+    <!-- Tipo de Sitio / Layout de Portada -->
+    <div class="p-5 bg-gray-50 rounded-2xl border border-gray-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h4 class="text-xs font-black uppercase text-indigo-950 flex items-center gap-2">
+                    <i class="fa-solid fa-table-columns text-indigo-600"></i> Tipo de Sitio (Layout de Portada)
+                </h4>
+                <p class="text-[11px] text-gray-500 mt-0.5">Define la estructura de la portada (/). El encabezado y pie de página siguen siendo 100% ajustables por separado.</p>
+            </div>
+        </div>
+
+        <input type="hidden" name="site_layout" :value="siteLayout">
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button type="button" @click="siteLayout = 'general'"
+                    :class="siteLayout === 'general' ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20' : 'border-gray-200 bg-white hover:border-gray-300'"
+                    class="p-3.5 rounded-2xl border text-left transition">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-black text-gray-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-globe text-indigo-600"></i> Sitio General
+                    </span>
+                    <i class="fa-solid fa-circle-check text-indigo-600 text-xs" x-show="siteLayout === 'general'"></i>
+                </div>
+                <p class="text-[11px] text-gray-500 leading-snug">Portada corporativa editable desde la página «inicio».</p>
+            </button>
+
+            <button type="button" @click="siteLayout = 'store'"
+                    :class="siteLayout === 'store' ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20' : 'border-gray-200 bg-white hover:border-gray-300'"
+                    class="p-3.5 rounded-2xl border text-left transition">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-black text-gray-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-store text-emerald-600"></i> Tienda en Línea
+                    </span>
+                    <i class="fa-solid fa-circle-check text-indigo-600 text-xs" x-show="siteLayout === 'store'"></i>
+                </div>
+                <p class="text-[11px] text-gray-500 leading-snug">Escaparate con buscador, categorías, destacados y carrito.</p>
+            </button>
+
+            <button type="button" @click="siteLayout = 'blog'"
+                    :class="siteLayout === 'blog' ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20' : 'border-gray-200 bg-white hover:border-gray-300'"
+                    class="p-3.5 rounded-2xl border text-left transition">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-black text-gray-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-newspaper text-amber-600"></i> Blog / Revista
+                    </span>
+                    <i class="fa-solid fa-circle-check text-indigo-600 text-xs" x-show="siteLayout === 'blog'"></i>
+                </div>
+                <p class="text-[11px] text-gray-500 leading-snug">Portada editorial con artículo principal y sidebar de categorías.</p>
+            </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-200">
+            <label x-show="siteLayout !== 'general'" style="display: none;" class="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
+                <input type="hidden" name="home_show_custom_hero" value="0">
+                <input type="checkbox" name="home_show_custom_hero" value="1" x-model="homeShowCustomHero" class="rounded text-indigo-600">
+                <span>Mostrar contenido de la página «inicio» como banner superior</span>
+            </label>
+
+            <button type="button" @click="applyLayoutPreset()"
+                    class="ml-auto px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold transition shadow-xs">
+                <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Aplicar sugerencias en Header y Footer
+            </button>
+        </div>
+
+        <p x-show="layoutPresetNotice" x-transition style="display: none;"
+           class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2"
+           x-text="layoutPresetNotice"></p>
+    </div>
+    
+
     <!-- Botón Mágico por Giro de Negocio -->
     <div class="p-5 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
         <label class="block text-[11px] font-bold uppercase text-indigo-950">

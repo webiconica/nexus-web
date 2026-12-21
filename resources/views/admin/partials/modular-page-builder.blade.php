@@ -212,6 +212,23 @@
                             </button>
                         </div>
 
+                        <!-- Miniaturas de fotos adjuntas al ajuste -->
+                        <template x-if="mod.refineImages && mod.refineImages.length > 0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <template x-for="(rUrl, rIdx) in mod.refineImages" :key="rUrl">
+                                    <div class="relative w-12 h-12 rounded-xl overflow-hidden border border-purple-300 bg-white shadow-sm group">
+                                        <img :src="rUrl" alt="Foto adjunta" class="w-full h-full object-cover">
+                                        <button type="button"
+                                                @click="mod.refineImages.splice(rIdx, 1)"
+                                                title="Quitar foto"
+                                                class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] flex items-center justify-center opacity-90 hover:opacity-100">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
                         <div class="flex flex-col sm:flex-row gap-2">
                             <input type="text" x-model="mod.refinePrompt"
                                    placeholder="Escribe aquí qué quieres modificar en este bloque..."
@@ -815,35 +832,50 @@
                         <p x-show="mediaPickerType === 'image'" class="text-[11px] text-gray-500">
                             Al dar Listo podrás escribir en qué parte del módulo colocar cada imagen.
                         </p>
+                        <p x-show="mediaPickerType === 'refine'" class="text-[11px] text-gray-500">
+                            Marca una o varias imágenes para adjuntarlas al ajuste con IA y pulsa Listo.
+                        </p>
                     </div>
                     <button type="button" @click.stop="mediaPickerOpen = false"
                             class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition">
-                        Listo <span x-show="mediaPickerType === 'image'" x-text="'(' + builder.images.length + ')'"></span>
+                        Listo
+                        <span x-show="mediaPickerType === 'image'" x-text="'(' + builder.images.length + ')'"></span>
+                        <span x-show="mediaPickerType === 'refine'" x-text="'(' + currentRefineImagesCount() + ')'"></span>
                     </button>
                 </div>
 
-                <div class="flex-1 overflow-y-auto p-3 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-                    <template x-for="mItem in filteredMediaItems()" :key="mItem.url">
-                        <div @click.stop="pickMediaItem(mItem.url)"
-                             :class="mediaPickerType === 'image' && isBuilderImageSelected(mItem.url) ? 'ring-4 ring-indigo-600 border-indigo-600' : 'border-gray-200 hover:border-indigo-600'"
-                             class="cursor-pointer bg-white rounded-2xl border overflow-hidden shadow-sm transition relative flex flex-col justify-between">
-                            <div class="aspect-square bg-gray-100 flex items-center justify-center overflow-hidden relative">
-                                <template x-if="mItem.is_image">
-                                    <img :src="mItem.url" class="w-full h-full object-cover">
-                                </template>
-                                <template x-if="!mItem.is_image">
-                                    <i class="fa-solid fa-film text-3xl text-indigo-600"></i>
-                                </template>
-                                <div x-show="mediaPickerType === 'image' && isBuilderImageSelected(mItem.url)"
-                                     class="absolute top-2 right-2 w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs shadow-md">
-                                    <i class="fa-solid fa-check"></i>
-                                </div>
-                            </div>
-                            <div class="p-2 text-center border-t border-gray-50">
-                                <p class="text-[10px] text-gray-600 truncate font-semibold" x-text="mItem.name"></p>
-                            </div>
+                <div class="flex-1 overflow-y-auto p-3 sm:p-6 bg-gray-50/40">
+                    <template x-if="filteredMediaItems().length === 0">
+                        <div class="h-full flex flex-col items-center justify-center text-gray-400 text-xs py-12">
+                            <i class="fa-solid fa-images text-3xl mb-2 text-gray-300"></i>
+                            <p>No hay archivos disponibles en la biblioteca.</p>
                         </div>
                     </template>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 content-start items-start">
+                        <template x-for="mItem in filteredMediaItems()" :key="mItem.url">
+                            <button type="button"
+                                    @click.stop="pickMediaItem(mItem.url)"
+                                    :class="isMediaItemSelected(mItem.url) ? 'ring-4 ring-indigo-600 border-indigo-600' : 'border-gray-200 hover:border-indigo-500'"
+                                    class="text-left cursor-pointer bg-white rounded-2xl border overflow-hidden shadow-sm transition relative flex flex-col w-full">
+                                <div class="aspect-square w-full bg-gray-100 flex items-center justify-center overflow-hidden relative">
+                                    <template x-if="mItem.is_image">
+                                        <img :src="mItem.url" :alt="mItem.name" class="w-full h-full object-cover">
+                                    </template>
+                                    <template x-if="!mItem.is_image">
+                                        <i class="fa-solid fa-film text-3xl text-indigo-600"></i>
+                                    </template>
+                                    <div x-show="isMediaItemSelected(mItem.url)"
+                                         class="absolute top-2 right-2 w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs shadow-md">
+                                        <i class="fa-solid fa-check"></i>
+                                    </div>
+                                </div>
+                                <div class="p-2 text-center border-t border-gray-50 w-full">
+                                    <p class="text-[10px] text-gray-600 truncate font-semibold" x-text="mItem.name"></p>
+                                </div>
+                            </button>
+                        </template>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1305,6 +1337,21 @@
                 return this.builder.images.some(i => (i.url || '').trim() === url);
             },
 
+            currentRefineImagesCount() {
+                if (this.mediaTargetIndex === null || !this.modules[this.mediaTargetIndex]) return 0;
+                return (this.modules[this.mediaTargetIndex].refineImages || []).length;
+            },
+
+            isMediaItemSelected(url) {
+                if (this.mediaPickerType === 'image') {
+                    return this.isBuilderImageSelected(url);
+                }
+                if (this.mediaPickerType === 'refine' && this.mediaTargetIndex !== null && this.modules[this.mediaTargetIndex]) {
+                    return (this.modules[this.mediaTargetIndex].refineImages || []).includes(url);
+                }
+                return false;
+            },
+
             addBuilderImage(url, note) {
                 const clean = (url || '').trim();
                 if (!clean) return;
@@ -1365,8 +1412,12 @@
                 } else if (this.mediaPickerType === 'refine' && this.mediaTargetIndex !== null) {
                     const mod = this.modules[this.mediaTargetIndex];
                     if (!mod.refineImages) mod.refineImages = [];
-                    mod.refineImages.push(url);
-                    this.mediaPickerOpen = false;
+                    const existingIdx = mod.refineImages.indexOf(url);
+                    if (existingIdx > -1) {
+                        mod.refineImages.splice(existingIdx, 1);
+                    } else {
+                        mod.refineImages.push(url);
+                    }
                 } else if (this.mediaPickerType === 'swap_icon_to_img' && this.mediaTargetIndex !== null) {
                     const modIdx = this.mediaTargetIndex;
                     const iconIdx = this.mediaTargetSubIndex;

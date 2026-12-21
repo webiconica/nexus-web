@@ -28,7 +28,7 @@
             @if($errors->any())
                 <div class="mb-6 bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-r-xl text-sm">
                     <ul class="list-disc list-inside space-y-1">
-                        @foreach($errors->all() as $error)
+                        @foreach($errors->all() as$error)
                             <li>{{ $error }}</li>
                         @endforeach
                     </ul>
@@ -41,7 +41,7 @@
                 <div class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 space-y-6">
                     <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark border-b pb-2">Contenido Principal</h3>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Título *</label>
                             <input type="text" name="title" value="{{ old('title') }}" required class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight">
@@ -49,6 +49,22 @@
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-500 mb-2">URL (Slug) - Opcional</label>
                             <input type="text" name="slug" value="{{ old('slug') }}" placeholder="Se genera automático si lo dejas vacío" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight">
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="block text-xs font-bold uppercase text-gray-500">Categoría</label>
+                                <a href="{{ route('admin.post-categories.index') }}" class="text-[11px] font-bold text-brandLight hover:underline">
+                                    + Gestionar
+                                </a>
+                            </div>
+                            <select name="post_category_id" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight text-sm">
+                                <option value="">— Sin categoría —</option>
+                                @foreach($categories as$category)
+                                    <option value="{{ $category->id }}" @selected(old('post_category_id') == $category->id)>
+                                        {{ $category->name }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                     </div>
 
@@ -82,9 +98,9 @@
                 </div>
 
                 <div class="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 space-y-6">
-                    <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark border-b pb-2">Multimedia y Estado</h3>
+                    <h3 class="text-sm font-bold uppercase tracking-widest text-brandDark border-b pb-2">Multimedia y Publicación</h3>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Imagen de Portada (URL)</label>
                             <div class="flex gap-2">
@@ -96,9 +112,17 @@
                             <p class="text-xs text-gray-400 mt-2">Haz clic en la carpeta para elegir una imagen de tu biblioteca.</p>
                         </div>
 
-                        <div class="flex items-center gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200">
-                            <input type="checkbox" name="is_published" id="is_published" value="1" {{ old('is_published') ? 'checked' : '' }} class="w-5 h-5 text-brandLight rounded focus:ring-brandLight">
-                            <label for="is_published" class="font-bold text-gray-700 cursor-pointer">Publicar artículo inmediatamente</label>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Fecha de Publicación / Programación (Opcional)</label>
+                                <input type="datetime-local" name="published_at" value="{{ old('published_at') }}" class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight text-sm">
+                                <p class="text-xs text-gray-400 mt-1">Si eliges una fecha futura, se guardará como programado y se publicará automáticamente al llegar esa hora.</p>
+                            </div>
+
+                            <div class="flex items-center gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200">
+                                <input type="checkbox" name="is_published" id="is_published" value="1" {{ old('is_published') ? 'checked' : '' }} class="w-5 h-5 text-brandLight rounded focus:ring-brandLight">
+                                <label for="is_published" class="font-bold text-gray-700 cursor-pointer">Publicar artículo inmediatamente</label>
+                            </div>
                         </div>
                     </div>
                 </div>

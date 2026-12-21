@@ -6,8 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\MenuItem;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\PostCategory;
+use App\Models\Product;
+use App\Models\ProductCategory;
 use App\Services\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class MenuController extends Controller
@@ -20,18 +24,51 @@ class MenuController extends Controller
             ->with('children')
             ->get();
 
-        // Páginas y posts aislados automáticamente por BelongsToTenant
-        $pages = Page::select('id', 'title', 'slug')->get();
-        $posts = Post::select('id', 'title', 'slug')->latest()->take(20)->get();
+        // Páginas y artículos aislados automáticamente por BelongsToTenant
+        $pages = Schema::hasTable('pages')
+            ? Page::select('id', 'title', 'slug')->orderBy('title')->get()
+            : collect();
 
-        return view('admin.menu.index', compact('menuItems', 'pages', 'posts'));
+        $posts = Schema::hasTable('posts')
+            ? Post::select('id', 'title', 'slug')->latest('id')->take(25)->get()
+            : collect();
+
+        $postCategories = class_exists(PostCategory::class) && Schema::hasTable('post_categories')
+            ? PostCategory::where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'slug'])
+            : collect();
+
+        $productCategories = class_exists(ProductCategory::class) && Schema::hasTable('product_categories')
+            ? ProductCategory::where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'slug', 'parent_id'])
+            : collect();
+
+        $products = class_exists(Product::class) && Schema::hasTable('products')
+            ? Product::where('is_active', true)
+                ->latest('id')
+                ->take(30)
+                ->get(['id', 'name', 'slug'])
+            : collect();
+
+        return view('admin.menu.index', compact(
+            'menuItems',
+            'pages',
+            'posts',
+            'postCategories',
+            'productCategories',
+            'products'
+        ));
     }
 
     public function store(Request $request)
     {
         $tenantId = TenantContext::id();
 
-        $validated = $request->validate([
+        $validated =$request->validate([
             'location'  => 'required|in:header,footer',
             'title'     => 'required|string|max:100',
             'url'       => 'required|string|max:255',
@@ -46,8 +83,8 @@ class MenuController extends Controller
             'is_button' => 'nullable|boolean',
         ]);
 
-        $validated['is_button'] = $request->has('is_button');
-        $validated['sort_order'] = (int) MenuItem::where('location', $validated['location'])
+        $validated['is_button'] =$request->has('is_button');
+        $validated['sort_order'] = (int) MenuItem::where('location',$validated['location'])
             ->where('parent_id', $request->parent_id)
             ->max('sort_order') + 1;
 
@@ -60,11 +97,11 @@ class MenuController extends Controller
             ->with('active_tab', $validated['location']);
     }
 
-    public function update(Request $request, MenuItem $menuItem)
+    public function update(Request $request, MenuItem$menuItem)
     {
         $tenantId = TenantContext::id();
 
-        $validated = $request->validate([
+        $validated =$request->validate([
             'location'  => 'required|in:header,footer',
             'title'     => 'required|string|max:100',
             'url'       => 'required|string|max:255',
@@ -81,11 +118,10 @@ class MenuController extends Controller
         ]);
 
         // Si este elemento ya tiene hijos, no puede convertirse en submenú
-        if ($menuItem->children()->exists()) {
-            $validated['parent_id'] = null;
+        if ($menuItem->children()->exists()) {$validated['parent_id'] = null;
         }
 
-        $validated['is_button'] = $request->has('is_button');
+        $validated['is_button'] =$request->has('is_button');
         $menuItem->update($validated);
 
         MenuItem::clearCache($tenantId);
@@ -98,7 +134,7 @@ class MenuController extends Controller
     public function destroy(MenuItem $menuItem)
     {
         $tenantId = TenantContext::id();
-        $location = $menuItem->location ?? 'header';
+        $location =$menuItem->location ?? 'header';
 
         $menuItem->delete();
 
@@ -112,36 +148,14 @@ class MenuController extends Controller
     public function reorder(Request $request)
     {
         $tenantId = TenantContext::id();
-        $items = $request->input('items', []);
+        $items =$request->input('items', []);
 
-        foreach ($items as $index => $itemData) {
-            $itemId = (int) ($itemData['id'] ?? 0);
-            if ($itemId <= 0) {
-                continue;
+        foreach ($items as$index => $itemData) {$parentId = !empty($itemData['parent_id']) ? (int)$itemData['parent_id'] : null;
+
+            if ($parentId !== null && !MenuItem::where('id', $parentId)->whereNull('parent_id')->exists()) {$parentId = null;
             }
 
-            // Solo elementos pertenecientes al tenant activo (BelongsToTenant)
-            $item = MenuItem::where('id', $itemId)->first();
-            if (!$item) {
-                continue;
-            }
-
-            $parentId = !empty($itemData['parent_id']) ? (int) $itemData['parent_id'] : null;
-
-            // Evita auto-referencia y valida que el padre sea raíz y de la MISMA ubicación
-            if ($parentId !== null) {
-                $validParent = $parentId !== $item->id
-                    && MenuItem::where('id', $parentId)
-                        ->whereNull('parent_id')
-                        ->where('location', $item->location)
-                        ->exists();
-
-                if (!$validParent) {
-                    $parentId = null;
-                }
-            }
-
-            $item->update([
+            MenuItem::where('id', $itemData['id'])->update([
                 'sort_order' => $index,
                 'parent_id'  => $parentId,
             ]);

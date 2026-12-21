@@ -4,108 +4,153 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Post;
+use App\Models\PostCategory;
+use App\Services\TenantContext;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Http;
-
-use App\Services\TenantContext;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class PostController extends Controller
 {
-    // 1. Mostrar la lista de artículos
-    public function index()
+    public function index(): View
     {
-        // Traemos los artículos ordenados por el más reciente, de 10 en 10
-        $posts = Post::latest()->paginate(10);
+        $posts = Post::with('category')
+            ->latest('created_at')
+            ->paginate(15);
+
         return view('admin.posts.index', compact('posts'));
     }
 
-    // 2. Mostrar el formulario para crear un artículo
-    public function create()
+    public function create(): View
     {
-        return view('admin.posts.create');
+        $categories = PostCategory::where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.posts.create', compact('categories'));
     }
 
-    // 3. Guardar el nuevo artículo
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
-        $validatedData = $request->validate([
-            'title' => 'required|max:255',
-            'slug' => [
-                'nullable',
-                'string',
-                'max:255',
-                Rule::unique('pages', 'slug')->where('tenant_id', TenantContext::id()),
-            ],
-            'excerpt' => 'nullable|string',
-            'content' => 'required|string',
-            'featured_image' => 'nullable|string', // AHORA ES UN TEXTO (URL de la Biblioteca)
-        ]);
+        $tenantId = TenantContext::id();
 
-        $validatedData['slug'] = $request->slug ? Str::slug($request->slug) : Str::slug($request->title);
-        $validatedData['is_published'] = $request->has('is_published');
-        $validatedData['published_at'] = $request->has('is_published') ? now() : null;
-
-        // Como usamos la Biblioteca, simplemente insertamos los datos directo en la BD
-        Post::create($validatedData);
-
-		// 1. Le avisamos a Google que lea el sitemap (Solo si el post se publicó)
-        /*
-        if ($validatedData['is_published']) {
-            \Illuminate\Support\Facades\Http::get('https://www.google.com/ping?sitemap=https://webiconica.com/sitemap.xml');
+        if (!$request->filled('slug') &&$request->filled('title')) {
+            $request->merge(['slug' => Str::slug((string)$request->input('title'))]);
         }
-        */
 
-        return redirect()->route('admin.posts.index')->with('success', 'Artículo creado correctamente.');
-    }
-
-    // 4. Mostrar el formulario de edición con los datos del artículo
-    public function edit(Post $post)
-    {
-        return view('admin.posts.edit', compact('post'));
-    }
-
-    // 5. Actualizar el artículo modificado
-    public function update(Request $request, Post $post)
-    {
-        $validatedData = $request->validate([
-            'title' => 'required|max:255',
-            'slug' => [
+        $validated =$request->validate([
+            'title'            => 'required|string|max:255',
+            'slug'             => [
                 'required',
                 'string',
                 'max:255',
-                Rule::unique('pages', 'slug')
-                    ->where('tenant_id', TenantContext::id())
-                    ->ignore($page->id),
+                Rule::unique('posts', 'slug')->where('tenant_id', $tenantId),
             ],
-            'excerpt' => 'nullable|string',
-            'content' => 'required|string',
-            'featured_image' => 'nullable|string', // AHORA ES UN TEXTO (URL de la Biblioteca)
+            'post_category_id' => [
+                'nullable',
+                Rule::exists('post_categories', 'id')->where('tenant_id', $tenantId),
+            ],
+            'excerpt'          => 'nullable|string',
+            'content'          => 'required|string',
+            'featured_image'   => 'nullable|string|max:500',
+            'published_at'     => 'nullable|date',
+            'is_published'     => 'nullable|boolean',
         ]);
 
-        $validatedData['slug'] = $request->slug ? Str::slug($request->slug) : Str::slug($request->title);
-        $validatedData['is_published'] = $request->has('is_published');
-        
-        // Lógica de fechas de publicación
-        if ($validatedData['is_published'] && !$post->published_at) {
-            $validatedData['published_at'] = now();
-        } elseif (!$validatedData['is_published']) {
-            $validatedData['published_at'] = null;
+        $validated['slug'] = Str::slug($validated['slug']);
+
+        $publishedAt =$request->filled('published_at')
+            ? Carbon::parse($request->input('published_at'))
+            : null;
+        $wantsPublished =$request->boolean('is_published');
+
+        if ($publishedAt && $publishedAt->isFuture()) {$validated['is_published'] = false;
+            $validated['published_at'] =$publishedAt;
+        } elseif ($wantsPublished) {$validated['is_published'] = true;
+            $validated['published_at'] =$publishedAt ?? now();
+        } else {
+            $validated['is_published'] = false;
+            $validated['published_at'] =$publishedAt;
         }
 
-        // Actualizamos directo, SIN borrar la imagen anterior del servidor
-        $post->update($validatedData);
+        Post::create($validated);
 
-        return redirect()->route('admin.posts.index')->with('success', 'Artículo actualizado correctamente.');
+        return redirect()
+            ->route('admin.posts.index')
+            ->with('success', 'Artículo creado correctamente.');
     }
 
-    // 6. Eliminar un artículo
-    public function destroy(Post $post)
+    public function edit(Post $post): View
     {
-        // Ya NO borramos la imagen física porque ahora pertenece a la Biblioteca de Medios central
+        $categories = PostCategory::orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.posts.edit', compact('post', 'categories'));
+    }
+
+    public function update(Request $request, Post$post): RedirectResponse
+    {
+        $tenantId = TenantContext::id();
+
+        if (!$request->filled('slug') &&$request->filled('title')) {
+            $request->merge(['slug' => Str::slug((string)$request->input('title'))]);
+        }
+
+        $validated =$request->validate([
+            'title'            => 'required|string|max:255',
+            'slug'             => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('posts', 'slug')
+                    ->where('tenant_id', $tenantId)
+                    ->ignore($post->id),
+            ],
+            'post_category_id' => [
+                'nullable',
+                Rule::exists('post_categories', 'id')->where('tenant_id', $tenantId),
+            ],
+            'excerpt'          => 'nullable|string',
+            'content'          => 'required|string',
+            'featured_image'   => 'nullable|string|max:500',
+            'published_at'     => 'nullable|date',
+            'is_published'     => 'nullable|boolean',
+        ]);
+
+        $validated['slug'] = Str::slug($validated['slug']);
+
+        $publishedAt =$request->filled('published_at')
+            ? Carbon::parse($request->input('published_at'))
+            : null;
+        $wantsPublished =$request->boolean('is_published');
+
+        if ($publishedAt && $publishedAt->isFuture()) {$validated['is_published'] = false;
+            $validated['published_at'] =$publishedAt;
+        } elseif ($wantsPublished) {$validated['is_published'] = true;
+            $validated['published_at'] = $publishedAt ?? ($post->published_at ?? now());
+        } else {
+            $validated['is_published'] = false;
+            $validated['published_at'] =$publishedAt;
+        }
+
+        $post->update($validated);
+
+        return redirect()
+            ->route('admin.posts.index')
+            ->with('success', 'Artículo actualizado correctamente.');
+    }
+
+    public function destroy(Post $post): RedirectResponse
+    {
         $post->delete();
 
-        return redirect()->route('admin.posts.index')->with('success', 'Artículo eliminado.');
+        return redirect()
+            ->route('admin.posts.index')
+            ->with('success', 'Artículo eliminado correctamente.');
     }
 }

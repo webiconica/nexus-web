@@ -171,4 +171,53 @@
                    class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500 text-xs">
         </div>
     </div>
+
+    <!-- Módulos Independientes de Tienda y Blog en Pie de Página -->
+    <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
+        <div>
+            <h4 class="text-xs font-bold uppercase text-gray-800 flex items-center gap-2">
+                <i class="fa-solid fa-layer-group text-indigo-600"></i> Contenido Dinámico en Pie de Página
+            </h4>
+            <p class="text-[11px] text-gray-500 mt-0.5">Agrega enlaces automáticos al blog, categorías de productos o carrito en cualquier variante del footer.</p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2.5">
+            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
+                <div class="pr-2">
+                    <h5 class="text-xs font-bold uppercase text-gray-800">Últimas Entradas del Blog</h5>
+                    <p class="text-[11px] text-gray-500">Muestra los 3 artículos publicados más recientes.</p>
+                </div>
+                <label class="inline-flex items-center cursor-pointer shrink-0">
+                    <input type="hidden" name="footer_show_recent_posts" value="0">
+                    <input type="checkbox" name="footer_show_recent_posts" value="1" x-model="footer.show_recent_posts" class="sr-only peer">
+                    <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                </label>
+            </div>
+
+            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
+                <div class="pr-2">
+                    <h5 class="text-xs font-bold uppercase text-gray-800">Categorías del Catálogo</h5>
+                    <p class="text-[11px] text-gray-500">Enlaza a tus categorías activas de productos y a «Ver todo el catálogo».</p>
+                </div>
+                <label class="inline-flex items-center cursor-pointer shrink-0">
+                    <input type="hidden" name="footer_show_product_categories" value="0">
+                    <input type="checkbox" name="footer_show_product_categories" value="1" x-model="footer.show_product_categories" class="sr-only peer">
+                    <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                </label>
+            </div>
+
+            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
+                <div class="pr-2">
+                    <h5 class="text-xs font-bold uppercase text-gray-800">Botón de Acceso al Carrito</h5>
+                    <p class="text-[11px] text-gray-500">Permite abrir el resumen del pedido/cotización directo desde el pie de página.</p>
+                </div>
+                <label class="inline-flex items-center cursor-pointer shrink-0">
+                    <input type="hidden" name="footer_show_cart_link" value="0">
+                    <input type="checkbox" name="footer_show_cart_link" value="1" x-model="footer.show_cart_link" class="sr-only peer">
+                    <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                </label>
+            </div>
+        </div>
+    </div>
+    
 </div>

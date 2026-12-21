@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Services\TenantCloner;
 use App\Services\TenantContext;
 use App\Services\TenantProvisioner;
 use Illuminate\Http\RedirectResponse;
@@ -51,18 +52,35 @@ class ClientSiteController extends Controller
         }
 
         $validated = $request->validate([
-            'name'          => 'required|string|max:150',
-            'custom_domain' => 'nullable|string|max:150|unique:tenants,custom_domain',
-            'crm_only_mode' => 'nullable|boolean',
+            'name'                     => 'required|string|max:150',
+            'custom_domain'            => 'nullable|string|max:150|unique:tenants,custom_domain',
+            'crm_only_mode'            => 'nullable|boolean',
+            'source_tenant_id'         => 'nullable|integer|exists:tenants,id',
+            'clone_settings'           => 'nullable|boolean',
+            'clone_menus'              => 'nullable|boolean',
+            'clone_pages'              => 'nullable|boolean',
+            'clone_catalog'            => 'nullable|boolean',
+            'clone_blog'               => 'nullable|boolean',
+            'clone_media'              => 'nullable|boolean',
+            'clone_replace_brand_name' => 'nullable|boolean',
         ], [
             'custom_domain.unique' => 'Ese dominio ya está registrado en la plataforma.',
         ]);
 
-        // Heredar plan base y permiso BYOK del tenant principal del usuario
-        $baseTenant = $user->tenant ?? TenantContext::current();
+        // Verificar permiso sobre el sitio a clonar (un cliente solo puede clonar sitios propios)
+        $sourceTenant = null;
+        if (!empty($validated['source_tenant_id'])) {
+            $sourceId = (int) $validated['source_tenant_id'];
+            if (!$user->canAccessTenant($sourceId)) {
+                abort(403, 'No tienes permiso para duplicar el sitio seleccionado.');
+            }
+            $sourceTenant = Tenant::findOrFail($sourceId);
+        }
+
+        $baseTenant = $sourceTenant ?? $user->tenant ?? TenantContext::current();
         $isSuperAdmin = $user->isSuperAdmin();
 
-        $newTenant = DB::transaction(function () use ($validated, $request, $user, $baseTenant, $isSuperAdmin) {
+        $newTenant = DB::transaction(function () use ($validated, $request, $user, $baseTenant, $sourceTenant, $isSuperAdmin) {
             $tenant = Tenant::create([
                 'name'                => trim($validated['name']),
                 'slug'                => Str::slug($validated['name']) . '-' . Str::lower(Str::random(4)),
@@ -70,7 +88,6 @@ class ClientSiteController extends Controller
                 'allowed_origins'     => ['*'],
                 'plan'                => $baseTenant?->plan ?? 'emprendedor',
                 'monthly_chat_limit'  => $baseTenant?->monthly_chat_limit ?? 350,
-                // Por seguridad, los sitios extra de clientes nacen con $0.00 de bolsa (cámbialo a 20.00 si deseas incluir saldo por sitio)
                 'ai_credit_limit_mxn' => $isSuperAdmin ? null : 0.00,
                 'ai_allow_byok'       => $baseTenant ? (bool) $baseTenant->ai_allow_byok : true,
                 'crm_only_mode'       => $request->boolean('crm_only_mode'),
@@ -81,7 +98,19 @@ class ClientSiteController extends Controller
                 $tenant->id => ['role' => 'owner'],
             ]);
 
-            TenantProvisioner::provision($tenant, $user->email);
+            if ($sourceTenant) {
+                TenantCloner::clone($sourceTenant, $tenant, [
+                    'settings'           => $request->boolean('clone_settings', true),
+                    'menus'              => $request->boolean('clone_menus', true),
+                    'pages'              => $request->boolean('clone_pages', true),
+                    'catalog'            => $request->boolean('clone_catalog', false),
+                    'blog'               => $request->boolean('clone_blog', false),
+                    'media'              => $request->boolean('clone_media', true),
+                    'replace_brand_name' => $request->boolean('clone_replace_brand_name', true),
+                ], $user->email);
+            } else {
+                TenantProvisioner::provision($tenant, $user->email);
+            }
 
             return $tenant;
         });
@@ -91,10 +120,13 @@ class ClientSiteController extends Controller
         TenantContext::set($newTenant);
 
         $targetRoute = $newTenant->crm_only_mode ? 'admin.crm.index' : 'admin.settings.index';
+        $message = $sourceTenant
+            ? "Sitio «{$newTenant->name}» duplicado desde «{$sourceTenant->name}» y activado. Ya puedes ajustarlo de forma independiente."
+            : "Sitio «{$newTenant->name}» creado y activado. Ya puedes personalizar su marca, páginas y menú.";
 
         return redirect()
             ->route($targetRoute)
-            ->with('success', "Sitio «{$newTenant->name}» creado y activado. Ya puedes personalizar su marca, páginas y menú.");
+            ->with('success', $message);
     }
 
     protected function normalizeDomain(?string $raw): ?string

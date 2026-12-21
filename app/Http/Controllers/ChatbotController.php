@@ -8,6 +8,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Setting;
 use App\Models\Tenant;
+use App\Services\CatalogKnowledgeService;
 use App\Services\GeminiService;
 use App\Services\TenantContext;
 use Exception;
@@ -18,8 +19,11 @@ use Illuminate\Support\Facades\Schema;
 
 class ChatbotController extends Controller
 {
-    public function sendMessage(Request $request, GeminiService $gemini)
-    {
+    public function sendMessage(
+        Request $request,
+        GeminiService $gemini,
+        CatalogKnowledgeService $catalogKnowledge
+    ) {
         // 1. Resolver el tenant activo desde la petición (sin caer en Tenant #1 si envían uno inválido/inactivo)
         if ($request->filled('tenant_id')) {
             $tenant = Tenant::where('id', (int) $request->input('tenant_id'))
@@ -36,6 +40,7 @@ class ChatbotController extends Controller
             TenantContext::set($tenant);
         }
 
+        $tenant   = TenantContext::current();
         $tenantId = TenantContext::id();
 
         $settings = Setting::whereIn('key', [
@@ -66,12 +71,13 @@ class ChatbotController extends Controller
         ]);
 
         try {
-            $siteName = $settings['site_name'] ?? config('app.name', 'Nuestro Sitio');
-            $botName = !empty($settings['chatbot_name']) ? $settings['chatbot_name'] : 'Asistente Virtual';
+            $siteName      = $settings['site_name'] ?? config('app.name', 'Nuestro Sitio');
+            $botName       = !empty($settings['chatbot_name']) ? $settings['chatbot_name'] : 'Asistente Virtual';
             $customContext = $settings['chatbot_context'] ?? '';
+            $baseUrl       = $this->resolveBaseUrl($tenant);
 
-            // 2. Caché de conocimiento aislada por tenant_id
-            $siteKnowledge = Cache::remember("chatbot_site_knowledge_tenant_{$tenantId}_v2", 600, function () use ($settings) {
+            // 2. Caché de conocimiento general del sitio aislada por tenant_id (Páginas, Blog y Teléfonos)
+            $siteKnowledge = Cache::remember("chatbot_site_knowledge_tenant_{$tenantId}_v4", 600, function () use ($settings, $baseUrl) {
                 $lines = [];
 
                 if (Schema::hasTable('pages')) {
@@ -87,24 +93,29 @@ class ChatbotController extends Controller
                         $lines[] = "PÁGINAS Y SERVICIOS DEL SITIO:";
                         foreach ($pages as $p) {
                             $desc = $p->meta_description ? " — {$p->meta_description}" : "";
-                            $lines[] = "- {$p->title} (URL: " . url('/' . ltrim($p->slug, '/')) . "){$desc}";
+                            $lines[] = "- {$p->title} (URL: {$baseUrl}/" . ltrim($p->slug, '/') . "){$desc}";
                         }
                     }
                 }
 
                 if (Schema::hasTable('posts')) {
-                    $postQuery = Post::query()->latest()->select('title', 'slug', 'excerpt')->limit(8);
+                    $postQuery = Post::query()->latest('published_at')->select('title', 'slug', 'excerpt')->limit(8);
                     if (Schema::hasColumn('posts', 'is_published')) {
                         $postQuery->where('is_published', true);
                     } elseif (Schema::hasColumn('posts', 'status')) {
                         $postQuery->where('status', 'published');
+                    }
+                    if (Schema::hasColumn('posts', 'published_at')) {
+                        $postQuery->where(function ($q) {
+                            $q->whereNull('published_at')->orWhere('published_at', '<=', now());
+                        });
                     }
 
                     $posts = $postQuery->get();
                     if ($posts->isNotEmpty()) {
                         $lines[] = "\nARTÍCULOS RECIENTES DEL BLOG:";
                         foreach ($posts as $post) {
-                            $lines[] = "- {$post->title}: {$post->excerpt}";
+                            $lines[] = "- {$post->title} (URL: {$baseUrl}/blog/{$post->slug}): {$post->excerpt}";
                         }
                     }
                 }
@@ -132,6 +143,10 @@ class ChatbotController extends Controller
                 return implode("\n", $lines);
             });
 
+            // 3. Conocimiento dinámico del Catálogo (cacheado + priorizado según la pregunta del usuario)
+            $catalogContext = $catalogKnowledge->buildPromptContext($validated['message']);
+            $fullKnowledge  = trim($siteKnowledge . ($catalogContext !== '' ? "\n\n" . $catalogContext : ''));
+
             $historyText = '';
             if (!empty($validated['history'])) {
                 $turns = [];
@@ -149,13 +164,13 @@ Tu objetivo es atender a los visitantes de forma amable, breve, clara y orientad
 INFORMACIÓN Y REGLAS DEL NEGOCIO (CONFIGURADAS POR EL ADMINISTRADOR):
 {$customContext}
 
-CONOCIMIENTO ACTUALIZADO DEL SITIO WEB:
-{$siteKnowledge}
+CONOCIMIENTO ACTUALIZADO DEL SITIO WEB Y CATÁLOGO:
+{$fullKnowledge}
 
 REGLAS DE RESPUESTA:
 1. Responde siempre en español, en párrafos cortos y fáciles de leer en un chat móvil (máximo 3-4 líneas por respuesta salvo que pidan detalle).
-2. Usa únicamente información real del negocio y del sitio. Si no sabes un precio o dato específico, invita al visitante a dejar su nombre y teléfono/WhatsApp para que un asesor lo contacte.
-3. No inventes enlaces ni teléfonos; usa solo los proporcionados arriba.
+2. Usa únicamente información real del negocio, del sitio y del catálogo. Si preguntan por un producto existente, recomienda su enlace directo y precio exacto; si dice "Precio a cotizar" o no existe un dato específico, invita al visitante a dejar su nombre y teléfono/WhatsApp para que un asesor lo contacte.
+3. No inventes enlaces, precios ni teléfonos; usa solo los proporcionados arriba.
 4. CAPTURA DE PROSPECTOS (LEADS): Si el usuario expresa interés en contratar, cotizar o ser contactado, pídele amablemente su nombre y su teléfono/WhatsApp (o correo). Si en el mensaje actual o historial ya proporcionó su nombre y al menos un medio de contacto (teléfono o email), marca `lead_captured` como `true` y extrae sus datos.
 
 {$historyText}NUEVO MENSAJE DEL VISITANTE:
@@ -226,6 +241,20 @@ EOT;
         }
     }
 
+    protected function resolveBaseUrl(?Tenant $tenant): string
+    {
+        if ($tenant && !empty($tenant->custom_domain)) {
+            $domain = preg_replace('#^https?://#i', '', trim($tenant->custom_domain));
+            return 'https://' . rtrim($domain, '/');
+        }
+
+        if ($tenant && $tenant->id !== 1 && !empty($tenant->slug)) {
+            return rtrim(url("/s/{$tenant->slug}"), '/');
+        }
+
+        return rtrim(url('/'), '/');
+    }
+
     /**
      * Obtiene el enlace de WhatsApp principal del tenant para el fallback si se agota el saldo IA.
      */
@@ -260,9 +289,9 @@ EOT;
      */
     protected function storeCapturedLead(array $data, ?string $ip, int $tenantId): void
     {
-        $phone = trim((string) ($data['lead_phone'] ?? ''));
-        $email = trim((string) ($data['lead_email'] ?? ''));
-        $name = trim((string) ($data['lead_name'] ?? ''));
+        $phone    = trim((string) ($data['lead_phone'] ?? ''));
+        $email    = trim((string) ($data['lead_email'] ?? ''));
+        $name     = trim((string) ($data['lead_name'] ?? ''));
         $interest = trim((string) ($data['lead_interest'] ?? ''));
 
         $recentLeads = Lead::where('origen', 'Chatbot IA')
@@ -275,7 +304,7 @@ EOT;
         foreach ($recentLeads as $recent) {
             $datos = is_array($recent->datos_formulario) ? $recent->datos_formulario : [];
 
-            $sameIp = !empty($ip) && ($datos['ip'] ?? '') === $ip;
+            $sameIp    = !empty($ip) && ($datos['ip'] ?? '') === $ip;
             $samePhone = $phone !== '' && ($datos['telefono'] ?? '') === $phone;
             $sameEmail = $email !== '' && ($datos['email'] ?? '') === $email;
 

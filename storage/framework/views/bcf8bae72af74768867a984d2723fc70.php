@@ -7,7 +7,7 @@
             </h4>
             <p class="text-[11px] text-emerald-600 font-semibold flex items-center gap-1.5 mt-0.5">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                Sincronizado con tu paleta, fuente y estructura
+                Sincronizado con tu paleta, layout y estructura
             </p>
         </div>
 
@@ -41,7 +41,7 @@
         <button type="button" @click="previewSection = 'design'"
                 :class="previewSection === 'design' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'"
                 class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition">
-            Diseño / Tarjeta
+            Diseño / Portada
         </button>
         <button type="button" @click="previewSection = 'footer'"
                 :class="previewSection === 'footer' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'"
@@ -62,9 +62,10 @@
                     <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
                     <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80"></span>
                 </div>
-                <div class="bg-slate-800 px-3 py-0.5 rounded-full text-[10px] text-slate-300 truncate max-w-[65%]"
+                <div class="bg-slate-800 px-3 py-0.5 rounded-full text-[10px] text-slate-300 truncate max-w-[60%]"
                      x-text="(siteName || 'tusitio').toLowerCase().replace(/[^a-z0-9]+/g, '') + '.com'"></div>
-                <span class="text-[9px] font-mono text-indigo-300" x-text="theme.font"></span>
+                <span class="text-[9px] font-mono text-indigo-300 uppercase"
+                      x-text="siteLayout === 'store' ? 'Tienda' : (siteLayout === 'blog' ? 'Blog' : 'General')"></span>
             </div>
 
             <!-- 1. PREVISUALIZACIÓN DE ENCABEZADO (HEADER) -->
@@ -95,7 +96,7 @@
                     <!-- VARIANTE CENTRADA -->
                     <template x-if="header.variant === 'centered'">
                         <div class="flex flex-col items-center gap-3">
-                            <div class="flex items-center justify-between w-full" :class="previewDevice === 'desktop' ? 'justify-center' : 'justify-between'">
+                            <div class="flex items-center justify-between w-full relative" :class="previewDevice === 'desktop' ? 'justify-center' : 'justify-between'">
                                 <div class="flex items-center justify-center gap-2.5">
                                     <template x-if="headerLogoPreview">
                                         <span :style="logoWrapperStyle('header')">
@@ -117,9 +118,23 @@
                                         <span class="font-black tracking-tight text-base" :style="`color: ${headerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
                                     </template>
                                 </div>
-                                <span x-show="previewDevice === 'mobile'" class="text-sm" :style="`color: ${headerStyles().heading};`">
-                                    <i class="fa-solid fa-bars"></i>
-                                </span>
+
+                                <div class="flex items-center gap-1.5" :class="previewDevice === 'desktop' ? 'absolute right-0' : ''">
+                                    <span x-show="header.search_mode && header.search_mode !== 'none'"
+                                          class="w-6 h-6 rounded-lg border flex items-center justify-center text-[10px]"
+                                          :style="`border-color: ${headerStyles().border}; color: ${headerStyles().heading};`">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </span>
+                                    <span x-show="header.show_cart"
+                                          class="relative w-6 h-6 rounded-lg border flex items-center justify-center text-[10px]"
+                                          :style="`border-color: ${headerStyles().border}; color: ${headerStyles().heading};`">
+                                        <i class="fa-solid fa-cart-shopping"></i>
+                                        <span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-600 text-white text-[8px] font-black flex items-center justify-center">2</span>
+                                    </span>
+                                    <span x-show="previewDevice === 'mobile'" class="text-sm pl-1" :style="`color: ${headerStyles().heading};`">
+                                        <i class="fa-solid fa-bars"></i>
+                                    </span>
+                                </div>
                             </div>
 
                             <div x-show="previewDevice === 'desktop'" class="flex flex-wrap items-center justify-center gap-4 text-[11px] font-semibold pt-2 border-t w-full"
@@ -139,7 +154,7 @@
 
                     <!-- VARIANTE ESTÁNDAR Y BARRA ALTA -->
                     <template x-if="header.variant !== 'centered'">
-                        <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center justify-between gap-2.5">
                             <!-- Logo (+ Texto opcional / Sello Sobresaliente) -->
                             <div class="flex items-center gap-2.5 shrink-0">
                                 <template x-if="headerLogoPreview">
@@ -164,16 +179,27 @@
                             </div>
 
                             <!-- Menú Desktop -->
-                            <div x-show="previewDevice === 'desktop'" class="flex items-center gap-3.5 text-[11px] font-semibold">
-                                <template x-for="(m, idx) in previewMenuItems.slice(0, 5)" :key="idx">
+                            <div x-show="previewDevice === 'desktop'" class="flex items-center gap-3 text-[11px] font-semibold">
+                                <template x-for="(m, idx) in previewMenuItems.slice(0, 4)" :key="idx">
                                     <span class="cursor-default" :style="`color: ${headerStyles().text};`" x-text="m.title"></span>
                                 </template>
                             </div>
 
-                            <!-- CTA + Menú Móvil -->
-                            <div class="flex items-center gap-2 shrink-0">
+                            <!-- Buscador + Carrito + CTA + Menú Móvil -->
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <span x-show="header.search_mode && header.search_mode !== 'none'"
+                                      class="w-6 h-6 rounded-lg border flex items-center justify-center text-[10px]"
+                                      :style="`border-color: ${headerStyles().border}; color: ${headerStyles().heading};`">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                </span>
+                                <span x-show="header.show_cart"
+                                      class="relative w-6 h-6 rounded-lg border flex items-center justify-center text-[10px]"
+                                      :style="`border-color: ${headerStyles().border}; color: ${headerStyles().heading};`">
+                                    <i class="fa-solid fa-cart-shopping"></i>
+                                    <span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-600 text-white text-[8px] font-black flex items-center justify-center">2</span>
+                                </span>
                                 <span x-show="header.show_cta && previewDevice === 'desktop'"
-                                      class="px-3 py-1.5 rounded-full text-[10px] font-bold shadow-sm inline-flex items-center gap-1"
+                                      class="px-2.5 py-1.5 rounded-full text-[10px] font-bold shadow-sm inline-flex items-center gap-1"
                                       :style="ctaButtonStyle()">
                                     <i class="fa-brands fa-whatsapp" x-show="header.cta_style === 'whatsapp' || !header.cta_url"></i>
                                     <span x-text="header.cta_text || 'Cotizar'"></span>
@@ -184,6 +210,17 @@
                             </div>
                         </div>
                     </template>
+                </div>
+
+                <!-- Sub-barra de categorías en vivo -->
+                <div x-show="header.subbar_mode && header.subbar_mode !== 'none'" style="display: none;"
+                     class="px-4 py-1.5 text-[10px] font-semibold flex items-center gap-2 overflow-hidden border-t"
+                     :style="`background-color: ${headerStyles().bg}; border-color: ${headerStyles().border}; color: ${headerStyles().text};`">
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-bold text-white shrink-0"
+                          :style="`background-color: ${theme.brandDark};`"
+                          x-text="header.subbar_mode === 'blog' ? 'Todo el Blog' : 'Catálogo'"></span>
+                    <span class="opacity-80 truncate"
+                          x-text="header.subbar_mode === 'blog' ? 'Guías · Noticias · Casos de Éxito' : 'Destacados · Novedades · Ofertas'"></span>
                 </div>
 
                 <!-- Simulación visual de Hero breve cuando solo se inspecciona Header con Sello Sobresaliente -->
@@ -201,7 +238,7 @@
                 </div>
             </div>
 
-            <!-- 2. PREVISUALIZACIÓN DE DISEÑO, TIPOGRAFÍA Y COMPONENTES -->
+            <!-- 2. PREVISUALIZACIÓN DE DISEÑO, TIPOGRAFÍA Y PORTADA SEGÚN LAYOUT -->
             <div x-show="previewSection === 'all' || previewSection === 'design'"
                  class="p-5 space-y-4 transition-all duration-200 relative z-10"
                  :style="`background-color: ${theme.brandBg};`">
@@ -210,7 +247,7 @@
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
                           :style="`background-color: ${theme.brandLight}22; color: ${theme.brandDark};`">
                         <span class="w-1.5 h-1.5 rounded-full" :style="`background-color: ${theme.brandLight};`"></span>
-                        <span x-text="'Hero · ' + theme.font"></span>
+                        <span x-text="(siteLayout === 'store' ? 'Tienda' : (siteLayout === 'blog' ? 'Revista / Blog' : 'Hero')) + ' · ' + theme.font"></span>
                     </span>
 
                     <h3 class="font-black leading-tight"
@@ -236,6 +273,35 @@
                               :style="`border-color: ${theme.brandDark}33; color: ${theme.brandDark};`">
                             Secundario
                         </span>
+                    </div>
+                </div>
+
+                <!-- Vista previa contextual del Layout elegido -->
+                <div x-show="siteLayout === 'store'" style="display: none;" class="grid grid-cols-3 gap-2">
+                    <template x-for="n in 3" :key="n">
+                        <div class="bg-white rounded-xl p-2 border border-black/5 space-y-1.5">
+                            <div class="h-12 rounded-lg bg-gray-100 flex items-center justify-center text-gray-300 text-xs">
+                                <i class="fa-solid fa-box-open"></i>
+                            </div>
+                            <div class="h-2 w-4/5 rounded bg-gray-200"></div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-[9px] font-black" :style="`color: ${theme.brandDark};`">$499</span>
+                                <span class="w-4 h-4 rounded bg-emerald-600 text-white text-[8px] font-bold flex items-center justify-center">+</span>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <div x-show="siteLayout === 'blog'" style="display: none;" class="grid grid-cols-12 gap-2">
+                    <div class="col-span-8 bg-white rounded-xl p-2.5 border border-black/5 space-y-1.5">
+                        <span class="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded text-white" :style="`background-color: ${theme.brandDark};`">Destacado</span>
+                        <div class="h-2.5 w-11/12 rounded bg-gray-300"></div>
+                        <div class="h-2 w-4/5 rounded bg-gray-200"></div>
+                    </div>
+                    <div class="col-span-4 bg-white rounded-xl p-2.5 border border-black/5 space-y-1">
+                        <span class="text-[8px] font-bold uppercase text-gray-400">Categorías</span>
+                        <div class="h-1.5 w-full rounded bg-gray-200"></div>
+                        <div class="h-1.5 w-3/4 rounded bg-gray-200"></div>
                     </div>
                 </div>
 
@@ -298,12 +364,21 @@
                                 </template>
                             </div>
 
-                            <div x-show="footer.show_socials" class="flex items-center gap-1.5">
-                                <template x-for="(soc, idx) in activeSocials().slice(0, 4)" :key="idx">
-                                    <span class="w-6 h-6 rounded-lg flex items-center justify-center text-[10px]"
-                                          :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">
-                                        <i :class="socialIcon(soc.network)"></i>
-                                    </span>
+                            <div class="flex items-center gap-1.5">
+                                <span x-show="footer.show_cart_link"
+                                      class="px-2 py-1 rounded-lg text-[9px] font-bold inline-flex items-center gap-1"
+                                      :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">
+                                    <i class="fa-solid fa-cart-shopping"></i> Carrito
+                                </span>
+                                <template x-if="footer.show_socials">
+                                    <div class="flex items-center gap-1.5">
+                                        <template x-for="(soc, idx) in activeSocials().slice(0, 4)" :key="idx">
+                                            <span class="w-6 h-6 rounded-lg flex items-center justify-center text-[10px]"
+                                                  :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">
+                                                <i :class="socialIcon(soc.network)"></i>
+                                            </span>
+                                        </template>
+                                    </div>
                                 </template>
                             </div>
                         </div>
@@ -342,6 +417,12 @@
                                     <span x-text="m.title"></span>
                                 </template>
                             </div>
+
+                            <span x-show="footer.show_cart_link"
+                                  class="px-2.5 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1.5"
+                                  :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">
+                                <i class="fa-solid fa-cart-shopping"></i> Ver mi Pedido / Carrito
+                            </span>
 
                             <div x-show="footer.show_socials" class="flex items-center justify-center gap-2 pt-1">
                                 <template x-for="(soc, idx) in activeSocials().slice(0, 5)" :key="idx">
@@ -382,6 +463,11 @@
                                 </div>
                                 <p class="text-[10px] leading-relaxed opacity-80"
                                    x-text="footer.description || siteDescription || 'Descripción principal del negocio.'"></p>
+                                <span x-show="footer.show_cart_link"
+                                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-bold"
+                                      :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">
+                                    <i class="fa-solid fa-cart-shopping"></i> Ver mi Pedido
+                                </span>
                             </div>
 
                             <div :class="previewDevice === 'desktop' ? 'col-span-3' : 'col-span-1'">
@@ -416,6 +502,27 @@
                             </div>
                         </div>
                     </template>
+
+                    <!-- Bloques dinámicos opcionales en Footer (Categorías de Catálogo y/o Últimas Entradas) -->
+                    <div x-show="footer.show_product_categories || footer.show_recent_posts" style="display: none;"
+                         class="py-3 border-b grid gap-3"
+                         :class="(footer.show_product_categories && footer.show_recent_posts && previewDevice === 'desktop') ? 'grid-cols-2' : 'grid-cols-1'"
+                         :style="`border-color: ${footerStyles().border};`">
+                        <div x-show="footer.show_product_categories" class="space-y-1.5">
+                            <span class="text-[9px] font-bold uppercase tracking-wider block" :style="`color: ${footerStyles().heading};`">Catálogo</span>
+                            <div class="flex flex-wrap gap-1">
+                                <span class="px-2 py-0.5 rounded text-[9px] font-semibold" :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">Destacados</span>
+                                <span class="px-2 py-0.5 rounded text-[9px] font-semibold" :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">Novedades</span>
+                                <span class="px-2 py-0.5 rounded text-[9px] font-semibold" :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">Ver todo →</span>
+                            </div>
+                        </div>
+
+                        <div x-show="footer.show_recent_posts" class="space-y-1">
+                            <span class="text-[9px] font-bold uppercase tracking-wider block" :style="`color: ${footerStyles().heading};`">Últimas Entradas del Blog</span>
+                            <p class="text-[9px] opacity-80 truncate">• Guía práctica para tu negocio</p>
+                            <p class="text-[9px] opacity-80 truncate">• Tendencias y consejos recientes</p>
+                        </div>
+                    </div>
 
                     <!-- Copyright -->
                     <div class="pt-3 flex flex-col sm:flex-row justify-between items-center gap-1 text-[10px] opacity-70">

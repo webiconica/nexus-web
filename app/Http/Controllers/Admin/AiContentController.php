@@ -2,25 +2,16 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\AiInsufficientBalanceException;
 use App\Http\Controllers\Controller;
-use App\Models\AiUsageLog;
+use App\Models\PostCategory;
 use App\Models\Setting;
 use App\Services\GeminiService;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
-use Intervention\Image\ImageManager;
-use Intervention\Image\Drivers\Gd\Driver;
-use Intervention\Image\Format;
 use Exception;
-use App\Exceptions\AiInsufficientBalanceException;
+use Illuminate\Http\Request;
 
 class AiContentController extends Controller
 {
-    /**
-     * Generación completa (Páginas, Posts o Productos)
-     */
     /**
      * Generación completa (Páginas, Posts o Productos)
      */
@@ -82,9 +73,10 @@ class AiContentController extends Controller
             $result = [];
 
             if ($genContent || $genMeta || $genImage) {
-                $promptParts = [];
-                $properties  = [];
-                $required    = [];
+                $promptParts    = [];
+                $properties     = [];
+                $required       = [];
+                $blogCategories = collect();
 
                 $promptKey = match ($module) {
                     'pages'    => 'ai_prompt_pages',
@@ -134,6 +126,27 @@ class AiContentController extends Controller
                     if ($module === 'posts') {
                         $properties['excerpt'] = ['type' => 'STRING'];
                         $required[] = 'excerpt';
+
+                        $blogCategories = PostCategory::where('is_active', true)
+                            ->orderBy('sort_order')
+                            ->orderBy('name')
+                            ->get(['id', 'name', 'description']);
+
+                        if ($blogCategories->isNotEmpty()) {
+                            $catLines = $blogCategories->map(function ($c) {
+                                $desc = $c->description ? " — {$c->description}" : '';
+                                return "- ID {$c->id}: {$c->name}{$desc}";
+                            })->implode("\n");
+
+                            $promptParts[] = <<<EOT
+CLASIFICACIÓN DE CATEGORÍA (OBLIGATORIO):
+Elige la categoría más adecuada para este artículo EXCLUSIVAMENTE de esta lista y devuelve su ID numérico exacto en `post_category_id` (o `0` si ninguna encaja):
+{$catLines}
+EOT;
+
+                            $properties['post_category_id'] = ['type' => 'INTEGER'];
+                            $required[] = 'post_category_id';
+                        }
                     }
                 }
 
@@ -157,7 +170,7 @@ class AiContentController extends Controller
                 $schema = [
                     'type'       => 'OBJECT',
                     'properties' => $properties,
-                    'required'   => array_unique($required),
+                    'required'   => array_values(array_unique($required)),
                 ];
 
                 $aiData = $gemini->generate(
@@ -166,6 +179,13 @@ class AiContentController extends Controller
                     $validated['model'],
                     $schema
                 );
+
+                // Validar que la categoría sugerida por la IA pertenezca al tenant actual
+                if ($module === 'posts' && array_key_exists('post_category_id', $aiData)) {
+                    $validIds = $blogCategories->pluck('id')->all();
+                    $suggestedId = (int) $aiData['post_category_id'];
+                    $aiData['post_category_id'] = in_array($suggestedId, $validIds, true) ? $suggestedId : null;
+                }
 
                 // Respaldo automático de Turnstile si se generó contenido con <form>
                 if (!empty($aiData['content'])) {
@@ -741,7 +761,7 @@ EOT;
             $extrasInstructions[] = "- Incluye al final una sección de Preguntas Frecuentes (FAQ) con acordeón interactivo en Alpine.js (x-data).";
         }
         if (in_array('cta_banner', $extras)) {
-            $extrasInstructions[] = "- Incluye al cierre del artículo un banner elegante de Llamado a la Acción (CTA) invitando al lector a contactar o solicitar asesoría.";
+            $extrasInstructions[] = "- Incluye al cierre del artículo un banner elegante de Llamado a la Acción (CTA) con la clase `not-prose` en su contenedor principal invitando al lector a contactar o solicitar asesoría.";
         }
 
         $extrasText = !empty($extrasInstructions)

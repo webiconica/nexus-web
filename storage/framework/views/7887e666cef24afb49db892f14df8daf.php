@@ -115,7 +115,7 @@
                             <div>
                                 <label class="block text-xs font-bold uppercase text-gray-500 mb-2">Nombre del Sitio *</label>
                                 <input type="text" name="site_name" x-model="siteName" required
-                                    class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition">
+                                       class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition">
                             </div>
 
                             <div class="space-y-2.5">
@@ -144,11 +144,11 @@
 
                                 <!-- Panel desplegable de ajuste con IA -->
                                 <div x-show="aiDescOpen"
-                                    x-transition:enter="transition ease-out duration-200"
-                                    x-transition:enter-start="opacity-0 -translate-y-1"
-                                    x-transition:enter-end="opacity-100 translate-y-0"
-                                    style="display: none;"
-                                    class="p-4 bg-indigo-50/70 rounded-2xl border border-indigo-200 space-y-3">
+                                     x-transition:enter="transition ease-out duration-200"
+                                     x-transition:enter-start="opacity-0 -translate-y-1"
+                                     x-transition:enter-end="opacity-100 translate-y-0"
+                                     style="display: none;"
+                                     class="p-4 bg-indigo-50/70 rounded-2xl border border-indigo-200 space-y-3">
 
                                     <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                                         <div class="md:col-span-4">
@@ -164,9 +164,9 @@
                                         <div class="md:col-span-5">
                                             <label class="block text-[11px] font-bold uppercase text-indigo-950 mb-1">Indicación extra (Opcional)</label>
                                             <input type="text" x-model="aiDescInstruction"
-                                                @keydown.enter.prevent="generarDescripcionIA()"
-                                                placeholder="Ej. Menciona que somos agencia en CDMX y hacemos tiendas en línea"
-                                                class="w-full px-3 py-2 bg-white rounded-xl border border-indigo-200 text-xs focus:outline-none focus:border-indigo-500">
+                                                   @keydown.enter.prevent="generarDescripcionIA()"
+                                                   placeholder="Ej. Menciona que somos agencia en CDMX y hacemos tiendas en línea"
+                                                   class="w-full px-3 py-2 bg-white rounded-xl border border-indigo-200 text-xs focus:outline-none focus:border-indigo-500">
                                         </div>
 
                                         <div class="md:col-span-3">
@@ -190,12 +190,12 @@
                                 </div>
 
                                 <textarea name="site_description" x-model="siteDescription" rows="3" required
-                                        class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition"></textarea>
+                                          class="w-full px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:border-brandLight focus:ring-1 focus:ring-brandLight transition"></textarea>
 
                                 <div class="flex flex-wrap items-center justify-between text-[11px] text-gray-400">
                                     <span>Se usa en el SEO del sitio (meta description), tarjetas y pie de página.</span>
                                     <span :class="siteDescription.length > 165 ? 'text-amber-600 font-semibold' : 'text-gray-400'"
-                                        x-text="siteDescription.length + ' caracteres (ideal SEO: 125–165)'"></span>
+                                          x-text="siteDescription.length + ' caracteres (ideal SEO: 125–165)'"></span>
                                 </div>
                             </div>
                         </div>
@@ -317,7 +317,7 @@
                         </div>
                     </div>
 
-                    <!-- PESTAÑA: MOTOR IA Y CHATBOT -->
+                    <!-- PESTAÑA 9: MOTOR IA Y CHATBOT -->
                     <?php
                         $isSuperAdmin = auth()->check() && auth()->user()->hasRole('Super Admin');
                         $keySource    = $aiSummary['key_source'] ?? 'platform';
@@ -326,10 +326,18 @@
                         $canEditKey   = $isSuperAdmin || $allowByok;
                         $canResetAi   = $isSuperAdmin || $keySource === 'byok';
                         $isExhausted  = !$isUnlimited && $keySource === 'platform' && ($aiSummary['remaining_mxn'] ?? 0) <= 0;
+
+                        $blogAutoCategories = \App\Models\PostCategory::where('is_active', true)
+                            ->orderBy('sort_order')
+                            ->orderBy('name')
+                            ->get(['name', 'slug']);
+
+                        $rawAutoTopics = (string) ($settings['blog_auto_topics'] ?? '');
+                        $pendingTopicsCount = count(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $rawAutoTopics))));
                     ?>
 
                     <div x-show="activeTab === 'ia'" style="display: none;"
-                        x-data="{
+                         x-data="{
                             testing: false,
                             testResult: null,
                             apiKeyInput: <?php echo e(\Illuminate\Support\Js::from($settings['gemini_api_key'] ?? '')); ?>,
@@ -353,7 +361,7 @@
                                     this.testing = false;
                                 }
                             }
-                        }">
+                         }">
                         <div class="space-y-8">
 
                             <!-- 1. INTERRUPTOR MAESTRO Y MONITOR DE GASTO -->
@@ -384,16 +392,16 @@
 
                                         <!-- Switch reactivo con Alpine (estable en producción con Vite) -->
                                         <label x-data="{ on: <?php echo e(($settings['ai_enabled'] ?? '0') === '1' ? 'true' : 'false'); ?> }"
-                                            class="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0">
+                                               class="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0">
                                             <input type="hidden" name="ai_enabled" value="0">
                                             <input type="checkbox" name="ai_enabled" value="1" x-model="on" class="sr-only">
                                             <span class="text-xs font-bold uppercase"
-                                                :class="on ? 'text-indigo-600' : 'text-gray-400'"
-                                                x-text="on ? 'Activo' : 'Apagado'"></span>
+                                                  :class="on ? 'text-indigo-600' : 'text-gray-400'"
+                                                  x-text="on ? 'Activo' : 'Apagado'"></span>
                                             <div class="relative w-12 h-6 rounded-full transition-colors duration-200"
-                                                :style="on ? 'background-color: #4f46e5;' : 'background-color: #d1d5db;'">
+                                                 :style="on ? 'background-color: #4f46e5;' : 'background-color: #d1d5db;'">
                                                 <div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200"
-                                                    :style="on ? 'transform: translateX(24px);' : 'transform: translateX(0);'"></div>
+                                                     :style="on ? 'transform: translateX(24px);' : 'transform: translateX(0);'"></div>
                                             </div>
                                         </label>
                                     </div>
@@ -411,9 +419,10 @@
 
                                         <?php if($canEditKey): ?>
                                             <div class="flex gap-2">
-                                                <input type="password" name="gemini_api_key" x-model="apiKeyInput"
-                                                    placeholder="Vacío = usar saldo de plataforma (o pega tu AIzaSy...)"
-                                                    class="flex-1 rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm font-mono">
+                                            <input type="password" name="gemini_api_key" x-model="apiKeyInput"
+                                                autocomplete="new-password"
+                                                placeholder="Vacío = usar saldo de plataforma (o pega tu AIzaSy...)"
+                                                class="flex-1 rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm font-mono">
                                                 <button type="button" @click="testKey()" :disabled="testing"
                                                         class="px-4 py-2 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-xl transition shrink-0">
                                                     <span x-show="!testing"><i class="fa-solid fa-plug mr-1"></i> Probar Conexión</span>
@@ -439,8 +448,8 @@
 
                                         <template x-if="testResult">
                                             <div class="mt-2 p-3 rounded-xl text-xs font-semibold"
-                                                :class="testResult.ok ? 'bg-green-100 text-green-800 border border-green-200' : 'bg-red-100 text-red-800 border border-red-200'"
-                                                x-text="testResult.message">
+                                                 :class="testResult.ok ? 'bg-green-100 text-green-800 border border-green-200' : 'bg-red-100 text-red-800 border border-red-200'"
+                                                 x-text="testResult.message">
                                             </div>
                                         </template>
                                     </div>
@@ -463,8 +472,8 @@
                                             <div>
                                                 <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Tipo de Cambio (USD → MXN)</label>
                                                 <input type="number" step="0.01" name="ai_usd_to_mxn"
-                                                    value="<?php echo e($settings['ai_usd_to_mxn'] ?? '20.00'); ?>"
-                                                    class="w-full rounded-xl border-gray-300 text-sm">
+                                                       value="<?php echo e($settings['ai_usd_to_mxn'] ?? '20.00'); ?>"
+                                                       class="w-full rounded-xl border-gray-300 text-sm">
                                             </div>
                                         <?php endif; ?>
                                     </div>
@@ -472,7 +481,7 @@
 
                                 <!-- Tarjeta de Control de Saldo y Consumo -->
                                 <div class="lg:col-span-5 text-white p-6 rounded-2xl shadow-lg flex flex-col justify-between space-y-5"
-                                    style="background-color: #0f172a;">
+                                     style="background-color: #0f172a;">
                                     <div>
                                         <div class="flex items-center justify-between gap-2 mb-3">
                                             <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">
@@ -519,7 +528,7 @@
                                         <?php if(!$isUnlimited): ?>
                                             <div class="w-full bg-white/10 rounded-full h-2.5 overflow-hidden mb-3">
                                                 <div class="h-2.5 rounded-full transition-all duration-500"
-                                                    style="width: <?php echo e($aiSummary['percent_used']); ?>%; background-color: <?php echo e(($isExhausted || $aiSummary['low_balance']) ? '#ef4444' : '#34d399'); ?>;"></div>
+                                                     style="width: <?php echo e($aiSummary['percent_used']); ?>%; background-color: <?php echo e(($isExhausted || $aiSummary['low_balance']) ? '#ef4444' : '#34d399'); ?>;"></div>
                                             </div>
                                         <?php endif; ?>
 
@@ -557,8 +566,8 @@
                                                     Presupuesto Referencia (MXN)
                                                 </label>
                                                 <input type="number" step="1" name="ai_budget_mxn"
-                                                    value="<?php echo e($settings['ai_budget_mxn'] ?? '100'); ?>"
-                                                    class="w-full rounded-xl bg-white/10 border-white/20 text-white text-sm focus:border-indigo-400">
+                                                       value="<?php echo e($settings['ai_budget_mxn'] ?? '100'); ?>"
+                                                       class="w-full rounded-xl bg-white/10 border-white/20 text-white text-sm focus:border-indigo-400">
                                             </div>
                                         <?php else: ?>
                                             <div class="flex-1 text-xs text-gray-300">
@@ -593,16 +602,16 @@
 
                                     <!-- Switch reactivo con Alpine -->
                                     <label x-data="{ on: <?php echo e(($settings['chatbot_enabled'] ?? '0') === '1' ? 'true' : 'false'); ?> }"
-                                        class="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0">
+                                           class="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0">
                                         <input type="hidden" name="chatbot_enabled" value="0">
                                         <input type="checkbox" name="chatbot_enabled" value="1" x-model="on" class="sr-only">
                                         <span class="text-xs font-bold uppercase"
-                                            :class="on ? 'text-indigo-600' : 'text-gray-400'"
-                                            x-text="on ? 'Activo' : 'Apagado'"></span>
+                                              :class="on ? 'text-indigo-600' : 'text-gray-400'"
+                                              x-text="on ? 'Activo' : 'Apagado'"></span>
                                         <div class="relative w-12 h-6 rounded-full transition-colors duration-200"
-                                            :style="on ? 'background-color: #4f46e5;' : 'background-color: #d1d5db;'">
+                                             :style="on ? 'background-color: #4f46e5;' : 'background-color: #d1d5db;'">
                                             <div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200"
-                                                :style="on ? 'transform: translateX(24px);' : 'transform: translateX(0);'"></div>
+                                                 :style="on ? 'transform: translateX(24px);' : 'transform: translateX(0);'"></div>
                                         </div>
                                     </label>
                                 </div>
@@ -611,9 +620,9 @@
                                     <div>
                                         <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Nombre del Asistente</label>
                                         <input type="text" name="chatbot_name"
-                                            value="<?php echo e($settings['chatbot_name'] ?? 'Asistente Virtual'); ?>"
-                                            placeholder="Ej. Sofía - Asesora Web"
-                                            class="w-full rounded-xl border-gray-300 text-sm">
+                                               value="<?php echo e($settings['chatbot_name'] ?? 'Asistente Virtual'); ?>"
+                                               placeholder="Ej. Sofía - Asesora Web"
+                                               class="w-full rounded-xl border-gray-300 text-sm">
                                     </div>
 
                                     <div>
@@ -631,19 +640,117 @@
                                     <div>
                                         <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Mensaje de Bienvenida</label>
                                         <input type="text" name="chatbot_welcome"
-                                            value="<?php echo e($settings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué puedo ayudarte hoy?'); ?>"
-                                            class="w-full rounded-xl border-gray-300 text-sm">
+                                               value="<?php echo e($settings['chatbot_welcome'] ?? '¡Hola! 👋 ¿En qué puedo ayudarte hoy?'); ?>"
+                                               class="w-full rounded-xl border-gray-300 text-sm">
                                     </div>
                                 </div>
 
                                 <div>
                                     <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Base de Conocimiento e Instrucciones del Chatbot</label>
                                     <textarea name="chatbot_context" rows="4"
-                                            placeholder="Describe aquí los servicios de la empresa, horarios, ubicación, tono de atención y reglas para pedir datos de contacto..."
-                                            class="w-full rounded-xl border-gray-300 text-sm"><?php echo e($settings['chatbot_context'] ?? 'Eres el asistente virtual oficial del sitio web. Responde de forma amable, breve y profesional. Si el usuario muestra interés en cotizar o contratar un servicio, pídele su nombre y número de WhatsApp para que un asesor lo contacte.'); ?></textarea>
+                                              placeholder="Describe aquí los servicios de la empresa, horarios, ubicación, tono de atención y reglas para pedir datos de contacto..."
+                                              class="w-full rounded-xl border-gray-300 text-sm"><?php echo e($settings['chatbot_context'] ?? 'Eres el asistente virtual oficial del sitio web. Responde de forma amable, breve y profesional. Si el usuario muestra interés en cotizar o contratar un servicio, pídele su nombre y número de WhatsApp para que un asesor lo contacte.'); ?></textarea>
                                     <p class="text-[11px] text-gray-500 mt-1">
-                                        <i class="fa-solid fa-circle-info text-indigo-500"></i> Además de este texto, el chatbot leerá automáticamente tus Páginas publicadas, Blog y teléfonos oficiales.
+                                        <i class="fa-solid fa-circle-info text-indigo-500"></i> Además de este texto, el chatbot leerá automáticamente tus Páginas publicadas, Catálogo, Blog y teléfonos oficiales.
                                     </p>
+                                </div>
+                            </div>
+
+                            <!-- 3. BORRADORES AUTOMÁTICOS DE BLOG CON IA -->
+                            <div class="bg-gray-50 p-6 rounded-2xl border border-gray-200 space-y-5">
+                                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-200">
+                                    <div>
+                                        <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                                            <i class="fa-solid fa-newspaper text-indigo-600"></i> Borradores Automáticos de Blog con IA
+                                        </h3>
+                                        <p class="text-xs text-gray-500 mt-0.5">
+                                            Genera borradores diarios descontando de tu saldo IA, clasificados automáticamente en tus categorías activas para revisión antes de publicar.
+                                        </p>
+                                    </div>
+
+                                    <span class="px-3 py-1 rounded-full text-xs font-bold <?php echo e($pendingTopicsCount > 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-white border border-gray-200 text-gray-500'); ?>">
+                                        <?php echo e($pendingTopicsCount); ?> tema(s) en cola
+                                    </span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <label class="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 bg-white cursor-pointer hover:border-indigo-400 transition">
+                                        <input type="hidden" name="blog_auto_drafts_enabled" value="0">
+                                        <input type="checkbox"
+                                               name="blog_auto_drafts_enabled"
+                                               value="1"
+                                               <?php if(($settings['blog_auto_drafts_enabled'] ?? '0') === '1'): echo 'checked'; endif; ?>
+                                               class="mt-1 w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500">
+                                        <div>
+                                            <span class="block text-sm font-bold text-gray-800">Activar borradores automáticos diarios</span>
+                                            <span class="block text-xs text-gray-500 mt-0.5">
+                                                Ejecuta la tarea programada (<code class="font-mono">blog:generate-ai-drafts</code>) para este sitio. Requiere tener encendido el Motor IA.
+                                            </span>
+                                        </div>
+                                    </label>
+
+                                    <label class="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 bg-white cursor-pointer hover:border-indigo-400 transition">
+                                        <input type="hidden" name="blog_auto_ideate_enabled" value="0">
+                                        <input type="checkbox"
+                                               name="blog_auto_ideate_enabled"
+                                               value="1"
+                                               <?php if(($settings['blog_auto_ideate_enabled'] ?? '0') === '1'): echo 'checked'; endif; ?>
+                                               class="mt-1 w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500">
+                                        <div>
+                                            <span class="block text-sm font-bold text-gray-800">Modo autónomo si la cola está vacía</span>
+                                            <span class="block text-xs text-gray-500 mt-0.5">
+                                                Si no quedan temas escritos abajo, Gemini propondrá un tema nuevo usando la descripción del sitio, catálogo y categorías sin repetir artículos previos.
+                                            </span>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <div class="max-w-md">
+                                    <label class="block text-xs font-bold uppercase text-gray-600 mb-1">
+                                        Modelo de IA para Borradores Automáticos
+                                    </label>
+                                    <select name="blog_auto_model" class="w-full rounded-xl border-gray-300 text-sm">
+                                        <option value="">Usar modelo predeterminado del sitio</option>
+                                        <?php $__currentLoopData = $aiModels; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $modelKey => $modelInfo): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                            <option value="<?php echo e($modelKey); ?>" <?php if(($settings['blog_auto_model'] ?? '') === $modelKey): echo 'selected'; endif; ?>>
+                                                <?php echo e($modelInfo['label']); ?>
+
+                                            </option>
+                                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                                        <label class="block text-xs font-bold uppercase text-gray-600">
+                                            Cola de Temas Pendientes (uno por línea)
+                                        </label>
+                                        <a href="<?php echo e(route('admin.post-categories.index')); ?>" class="text-xs font-bold text-indigo-600 hover:underline">
+                                            <i class="fa-solid fa-folder-tree mr-1"></i> Administrar categorías del blog
+                                        </a>
+                                    </div>
+
+                                    <textarea name="blog_auto_topics"
+                                              rows="6"
+                                              placeholder="Cómo elegir el mejor plan para tu negocio
+5 errores comunes en SEO local | seo
+Guía paso a paso para automatizar WhatsApp | automatizacion"
+                                              class="w-full rounded-xl border-gray-300 text-sm font-mono focus:border-indigo-500 focus:ring-indigo-500"><?php echo e($settings['blog_auto_topics'] ?? ''); ?></textarea>
+
+                                    <p class="text-xs text-gray-500 mt-2">
+                                        Cada ejecución toma la <strong>primera línea</strong>, crea el borrador y la elimina de la cola. Puedes forzar una categoría añadiendo <code class="px-1.5 py-0.5 bg-white border border-gray-200 rounded font-mono">| nombre-o-slug</code>; si lo omites, Gemini elegirá la mejor categoría activa.
+                                    </p>
+
+                                    <?php if($blogAutoCategories->isNotEmpty()): ?>
+                                        <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                                            <span class="text-[11px] font-bold text-gray-400 uppercase mr-1">Categorías activas:</span>
+                                            <?php $__currentLoopData = $blogAutoCategories; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $cat): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                                <span class="px-2.5 py-0.5 rounded-full bg-white border border-gray-200 text-slate-700 text-[11px] font-semibold">
+                                                    <?php echo e($cat->name); ?> <span class="text-slate-400 font-mono">(<?php echo e($cat->slug); ?>)</span>
+                                                </span>
+                                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 
@@ -670,7 +777,8 @@
 REGLAS DE DISEÑO:
 - Utiliza los colores personalizados definidos en tailwind.config (bg-brandDark, text-brandDark, bg-brandLight, text-brandLight, text-brandGray, bg-brandBg) y la fuente font-sans.
 - Usa jerarquía tipográfica clara, espaciado generoso (py-16 md:py-24), bordes redondeados (rounded-2xl / rounded-3xl) y sombras suaves.
-- Puedes usar la clase 'glow-effect' para aplicar sombra luminosa de acento."); ?></textarea>
+- Puedes usar la clase 'glow-effect' para aplicar sombra luminosa de acento.
+- Están cargados oficialmente los plugins de Alpine.js: x-intersect.once (animaciones al hacer scroll, nunca ocultes el Hero inicial con opacity-0), x-collapse (acordeones y FAQs), x-trap (modales) y x-mask (formatos de teléfono o moneda en inputs). Úsalos directamente sin escribir librerías ni scripts externos."); ?></textarea>
                             </div>
 
                             <div x-data="{ copyText() { navigator.clipboard.writeText($refs.promptPosts.value); alert('¡Prompt de Blog copiado al portapapeles!'); } }">
@@ -730,6 +838,11 @@ REQUISITOS DEL FORMATO:
             previewDevice: 'desktop',
             previewSection: 'all',
 
+            // Layout de portada
+            siteLayout: <?php echo \Illuminate\Support\Js::from($settings['site_layout'] ?? 'general')->toHtml() ?>,
+            homeShowCustomHero: <?php echo \Illuminate\Support\Js::from(($settings['home_show_custom_hero'] ?? '0') === '1')->toHtml() ?>,
+            layoutPresetNotice: '',
+
             // Identidad & Contacto reactivos
             siteName: <?php echo \Illuminate\Support\Js::from($settings['site_name'] ?? '')->toHtml() ?>,
             siteDescription: <?php echo \Illuminate\Support\Js::from($settings['site_description'] ?? '')->toHtml() ?>,
@@ -741,7 +854,6 @@ REQUISITOS DEL FORMATO:
             isGeneratingDesc: false,
             previousDescription: null,
             aiDescError: '',
-
 
             contactEmail: <?php echo \Illuminate\Support\Js::from($settings['contact_email'] ?? '')->toHtml() ?>,
             whatsappNumber: <?php echo \Illuminate\Support\Js::from($settings['whatsapp_number'] ?? '')->toHtml() ?>,
@@ -765,7 +877,6 @@ REQUISITOS DEL FORMATO:
             tailwindScript: savedScript,
 
             // Encabezado
-            // Encabezado
             header: {
                 variant: <?php echo \Illuminate\Support\Js::from($settings['header_variant'] ?? 'default')->toHtml() ?>,
                 logo_size: <?php echo \Illuminate\Support\Js::from($settings['header_logo_size'] ?? 'h-10')->toHtml() ?>,
@@ -783,6 +894,9 @@ REQUISITOS DEL FORMATO:
                 cta_text: <?php echo \Illuminate\Support\Js::from($settings['header_cta_text'] ?? 'Cotizar por WhatsApp')->toHtml() ?>,
                 cta_url: <?php echo \Illuminate\Support\Js::from($settings['header_cta_url'] ?? '')->toHtml() ?>,
                 cta_style: <?php echo \Illuminate\Support\Js::from($settings['header_cta_style'] ?? 'brand_dark')->toHtml() ?>,
+                show_cart: <?php echo \Illuminate\Support\Js::from(($settings['header_show_cart'] ?? '0') === '1')->toHtml() ?>,
+                search_mode: <?php echo \Illuminate\Support\Js::from($settings['header_search_mode'] ?? 'none')->toHtml() ?>,
+                subbar_mode: <?php echo \Illuminate\Support\Js::from($settings['header_subbar_mode'] ?? 'none')->toHtml() ?>,
             },
 
             // Pie de Página
@@ -799,6 +913,9 @@ REQUISITOS DEL FORMATO:
                 show_contact: <?php echo \Illuminate\Support\Js::from(($settings['footer_show_contact'] ?? '1') === '1')->toHtml() ?>,
                 description: <?php echo \Illuminate\Support\Js::from($settings['footer_description'] ?? '')->toHtml() ?>,
                 copyright: <?php echo \Illuminate\Support\Js::from($settings['footer_copyright'] ?? '')->toHtml() ?>,
+                show_recent_posts: <?php echo \Illuminate\Support\Js::from(($settings['footer_show_recent_posts'] ?? '0') === '1')->toHtml() ?>,
+                show_product_categories: <?php echo \Illuminate\Support\Js::from(($settings['footer_show_product_categories'] ?? '0') === '1')->toHtml() ?>,
+                show_cart_link: <?php echo \Illuminate\Support\Js::from(($settings['footer_show_cart_link'] ?? '0') === '1')->toHtml() ?>,
             },
 
             // Directorio de Contacto y Turnstile
@@ -823,6 +940,33 @@ REQUISITOS DEL FORMATO:
                 if (tab === 'diseno') this.previewSection = 'all';
                 if (tab === 'encabezado') this.previewSection = 'header';
                 if (tab === 'pie_pagina') this.previewSection = 'footer';
+            },
+
+            applyLayoutPreset() {
+                if (this.siteLayout === 'store') {
+                    this.header.show_cart = true;
+                    this.header.search_mode = 'products';
+                    this.header.subbar_mode = 'products';
+                    this.footer.show_product_categories = true;
+                    this.footer.show_cart_link = true;
+                    this.layoutPresetNotice = 'Sugerencias de Tienda aplicadas en Encabezado y Pie de Página. Puedes ajustarlas en sus pestañas y pulsar Guardar.';
+                } else if (this.siteLayout === 'blog') {
+                    this.header.show_cart = false;
+                    this.header.search_mode = 'blog';
+                    this.header.subbar_mode = 'blog';
+                    this.footer.show_recent_posts = true;
+                    this.layoutPresetNotice = 'Sugerencias de Blog aplicadas en Encabezado y Pie de Página. Puedes ajustarlas en sus pestañas y pulsar Guardar.';
+                } else {
+                    this.header.show_cart = false;
+                    this.header.search_mode = 'none';
+                    this.header.subbar_mode = 'none';
+                    this.footer.show_recent_posts = false;
+                    this.footer.show_product_categories = false;
+                    this.footer.show_cart_link = false;
+                    this.layoutPresetNotice = 'Sugerencias de Sitio General aplicadas. Recuerda pulsar Guardar Configuraciones.';
+                }
+
+                setTimeout(() => { this.layoutPresetNotice = ''; }, 6000);
             },
 
             loadPreviewFont() {
@@ -1051,47 +1195,47 @@ REQUISITOS DEL FORMATO:
             },
 
             async generarDescripcionIA() {
-    this.isGeneratingDesc = true;
-    this.aiDescError = '';
+                this.isGeneratingDesc = true;
+                this.aiDescError = '';
 
-    try {
-        const res = await fetch('<?php echo e(route('admin.settings.generate-description')); ?>', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '<?php echo e(csrf_token()); ?>',
-                'Accept': 'application/json'
+                try {
+                    const res = await fetch('<?php echo e(route('admin.settings.generate-description')); ?>', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': '<?php echo e(csrf_token()); ?>',
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            site_name: this.siteName,
+                            current_description: this.siteDescription,
+                            tone: this.aiDescTone,
+                            instruction: this.aiDescInstruction
+                        })
+                    });
+
+                    const json = await res.json();
+
+                    if (res.ok && json.status === 'success' && json.data?.description) {
+                        this.previousDescription = this.siteDescription;
+                        this.siteDescription = json.data.description;
+                    } else {
+                        this.aiDescError = json.message || 'No se pudo generar la descripción con IA.';
+                    }
+                } catch (e) {
+                    console.error(e);
+                    this.aiDescError = 'Ocurrió un error de conexión con el servidor.';
+                } finally {
+                    this.isGeneratingDesc = false;
+                }
             },
-            body: JSON.stringify({
-                site_name: this.siteName,
-                current_description: this.siteDescription,
-                tone: this.aiDescTone,
-                instruction: this.aiDescInstruction
-            })
-        });
 
-        const json = await res.json();
-
-        if (res.ok && json.status === 'success' && json.data?.description) {
-            this.previousDescription = this.siteDescription;
-            this.siteDescription = json.data.description;
-        } else {
-            this.aiDescError = json.message || 'No se pudo generar la descripción con IA.';
-        }
-    } catch (e) {
-        console.error(e);
-        this.aiDescError = 'Ocurrió un error de conexión con el servidor.';
-    } finally {
-        this.isGeneratingDesc = false;
-    }
-},
-
-undoDescription() {
-    if (this.previousDescription !== null) {
-        this.siteDescription = this.previousDescription;
-        this.previousDescription = null;
-    }
-},
+            undoDescription() {
+                if (this.previousDescription !== null) {
+                    this.siteDescription = this.previousDescription;
+                    this.previousDescription = null;
+                }
+            },
 
             buildTailwindScript() {
                 const fontUrlName = this.theme.font.replace(/ /g, '+');
