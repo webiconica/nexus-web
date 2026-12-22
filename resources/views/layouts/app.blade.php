@@ -204,11 +204,7 @@
                         <i class="fas fa-credit-card w-5 text-center"></i> Suscripción & Facturas
                     </a>
 
-                    <a href="{{ route('admin.manual.index') }}"
-                       class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.manual.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-book-open w-5 text-center"></i>
-                        Manual del CMS
-                    </a>
+                    
                 </nav>
 
                 <!-- PIE DE BARRA LATERAL: PERFIL Y CERRAR SESIÓN -->
@@ -317,5 +313,8 @@
             }
         }
         </script>
+        @auth
+    @include('admin.partials.help-chatbot')
+@endauth
     </body>
 </html>

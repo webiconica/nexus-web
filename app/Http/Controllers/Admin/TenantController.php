@@ -40,10 +40,24 @@ class TenantController extends Controller
             ->flip()
             ->all();
 
+        // Usuarios existentes (excluyendo Super Admins) para el selector del modal "Ceder sitio"
+        $clientUsers = User::whereDoesntHave('roles', fn ($q) => $q->where('name', 'Super Admin'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'max_sites']);
+
+        // Dueños actuales vinculados por tenant desde la tabla pivote tenant_user
+        $ownersByTenant = DB::table('tenant_user')
+            ->join('users', 'users.id', '=', 'tenant_user.user_id')
+            ->select('tenant_user.tenant_id', 'users.id', 'users.name', 'users.email', 'tenant_user.role')
+            ->get()
+            ->groupBy('tenant_id');
+
         return view('admin.tenants.index', compact(
             'tenants',
             'platformUsageByTenant',
-            'tenantsWithOwnKey'
+            'tenantsWithOwnKey',
+            'clientUsers',
+            'ownersByTenant'
         ));
     }
 
@@ -217,4 +231,74 @@ class TenantController extends Controller
 
         return $clean !== '' ? $clean : null;
     }
+
+    /**
+     * Ceder un sitio (tenant) creado por Super Admin a la cuenta de un cliente.
+     */
+    /**
+     * Ceder un sitio (tenant) creado por Super Admin a la cuenta de un cliente.
+     */
+    public function handover(Request $request, Tenant $tenant): RedirectResponse
+    {
+        if ($tenant->id === 1) {
+            return back()->with('error', 'No se puede ceder el sitio principal (#1) de la plataforma. Duplícalo primero hacia un nuevo tenant y cede la copia.');
+        }
+
+        $validated = $request->validate([
+            'client_email'    => 'required|email|max:150',
+            'client_name'     => 'nullable|string|max:120',
+            'client_password' => 'nullable|string|min:8',
+            'set_as_primary'  => 'nullable|boolean',
+        ]);
+
+        $email = strtolower(trim($validated['client_email']));
+        $existingUser = User::where('email', $email)->first();
+
+        if (!$existingUser && empty($validated['client_password'])) {
+            return back()->with('error', "El correo {$email} aún no tiene cuenta. Selecciona «Crear cuenta nueva» e ingresa una contraseña.");
+        }
+
+        $clientUser = DB::transaction(function () use ($tenant, $validated, $email, $existingUser, $request) {
+            $user = $existingUser;
+
+            // Si el cliente aún no existe, lo creamos con rol Admin
+            if (!$user) {
+                $user = User::create([
+                    'tenant_id' => $tenant->id,
+                    'name'      => trim((string) ($validated['client_name'] ?? '')) ?: explode('@', $email)[0],
+                    'email'     => $email,
+                    'password'  => Hash::make($validated['client_password']),
+                    'max_sites' => 1,
+                ]);
+
+                $adminRole = Role::firstOrCreate(['name' => 'Admin']);
+                $user->assignRole($adminRole);
+            } else {
+                // Asegurar que pueda acceder al panel si se le cede el sitio
+                if (!$user->hasAnyRole(['Super Admin', 'Admin'])) {
+                    $adminRole = Role::firstOrCreate(['name' => 'Admin']);
+                    $user->assignRole($adminRole);
+                }
+
+                // Evitar sobrescribir el sitio principal de un Super Admin por accidente
+                if (!$user->hasRole('Super Admin') && ($request->boolean('set_as_primary', false) || empty($user->tenant_id))) {
+                    $user->update(['tenant_id' => $tenant->id]);
+                }
+            }
+
+            // Vincular el sitio al cliente en tenant_user como owner
+            $user->tenants()->syncWithoutDetaching([
+                $tenant->id => ['role' => 'owner'],
+            ]);
+
+            return $user;
+        });
+
+        return back()->with(
+            'success',
+            "Sitio «{$tenant->name}» cedido correctamente a {$clientUser->email}. Ya puede verlo desde su cuenta."
+        );
+    }
+
+    
 }

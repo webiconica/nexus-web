@@ -53,5 +53,8 @@ return [
             'escala'      => env('STRIPE_PRICE_PACK_ESCALA', ''),
         ],
     ],
+    'support' => [
+        'whatsapp' => env('SUPPORT_WHATSAPP_NUMBER', ''),
+    ],
 
 ];

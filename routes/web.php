@@ -50,6 +50,8 @@ use App\Http\Controllers\Admin\ProductController;
 
 use App\Http\Controllers\HomeController;
 
+use App\Http\Controllers\Admin\HelpChatController;
+
 // RUTA PÚBLICA PRINCIPAL
 // RUTA PÚBLICA PRINCIPAL
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -231,6 +233,14 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::post('/facturacion/suscribir/{plan}', [BillingController::class, 'subscribe'])->name('billing.subscribe');
     Route::post('/facturacion/portal', [BillingController::class, 'portal'])->name('billing.portal');
 
+    Route::post('/clientes/{tenant}/ceder', [TenantController::class, 'handover'])
+            ->name('tenants.handover');
+
+            // Asistente IA de Ayuda del Panel (sin consumo de saldo del tenant)
+    Route::post('/ayuda-chat', [HelpChatController::class, 'sendMessage'])
+    ->middleware('throttle:20,1')
+    ->name('help-chat.send');
+
     // Manual de Uso del CMS
     Route::get('/manual', function () {
         return view('admin.manual.index');
@@ -248,7 +258,7 @@ Route::prefix('s/{tenantSlug}')->name('tenant.preview.')->group(function () {
     Route::get('/', function (\Illuminate\Http\Request $request, string $tenantSlug) {
         return app(HomeController::class)->index($request);
     })->name('home');
-    
+
     /*
     Route::get('/', function (string $tenantSlug) {
         $page = Schema::hasTable('pages')

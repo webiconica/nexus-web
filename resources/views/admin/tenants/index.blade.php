@@ -1,5 +1,24 @@
 <x-app-layout>
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6"
+         x-data="{
+            handoverOpen: false,
+            handoverTenantId: null,
+            handoverTenantName: '',
+            handoverMode: 'existing',
+            selectedEmail: '',
+            actionTemplate: '{{ route('admin.tenants.handover', ['tenant' => '__TENANT_ID__']) }}',
+            openHandover(id, name) {
+                this.handoverTenantId = id;
+                this.handoverTenantName = name;
+                this.handoverMode = 'existing';
+                this.selectedEmail = '';
+                this.handoverOpen = true;
+            },
+            get handoverAction() {
+                return this.actionTemplate.replace('__TENANT_ID__', this.handoverTenantId || '');
+            }
+         }">
+
         <div>
             <h1 class="text-2xl font-black text-slate-900">Clientes & Cuentas Multi-Tenant</h1>
             <p class="text-sm text-slate-500 mt-1">Crea cuentas aisladas con su propia API Key, dominio personalizado, saldo de IA incluido, permiso BYOK y modo Solo Chat + CRM.</p>
@@ -125,6 +144,7 @@
                             $isExhausted   = !$isUnlimited && $remainingMxn <= 0;
                             $hasOwnKey     = isset($tenantsWithOwnKey[$t->id]);
                             $usingByok     = (bool) $t->ai_allow_byok && $hasOwnKey;
+                            $siteOwners    = ($ownersByTenant ?? collect())->get($t->id, collect());
                         @endphp
 
                         <tbody x-data="{ editing: false }" class="divide-y divide-slate-100 border-b border-slate-100">
@@ -132,6 +152,16 @@
                                 <td class="px-4 py-3 font-bold text-slate-900">
                                     #{{ $t->id }} — {{ $t->name }}
                                     <span class="block text-[10px] font-mono font-normal text-slate-400">{{ $t->slug }}</span>
+
+                                    @if($siteOwners->isNotEmpty())
+                                        <div class="mt-1 flex flex-wrap gap-1">
+                                            @foreach($siteOwners as $owner)
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                                    <i class="fa-regular fa-user text-[9px] text-slate-400"></i> {{ $owner->email }}
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                 </td>
 
                                 <td class="px-4 py-3">
@@ -207,6 +237,15 @@
 
                                 <td class="px-4 py-3 text-right">
                                     <div class="inline-flex items-center justify-end gap-2">
+                                        @if($t->id !== 1)
+                                            <button type="button"
+                                                    @click="openHandover({{ $t->id }}, @js($t->name))"
+                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold transition"
+                                                    title="Ceder este sitio a la cuenta de un cliente">
+                                                <i class="fa-solid fa-share-from-square"></i> Ceder
+                                            </button>
+                                        @endif
+
                                         <button type="button" @click="editing = !editing"
                                                 class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold transition">
                                             <i class="fa-solid fa-pen-to-square mr-1"></i>
@@ -344,6 +383,143 @@
                         </tbody>
                     @endforeach
                 </table>
+            </div>
+        </div>
+
+        {{-- MODAL: CEDER SITIO A CLIENTE --}}
+        @php $availableClients = $clientUsers ?? collect(); @endphp
+        <div x-show="handoverOpen"
+             x-transition.opacity
+             style="display: none;"
+             @click.self="handoverOpen = false"
+             @keydown.escape.window="handoverOpen = false"
+             class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+
+            <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100">
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <span class="block text-[10px] font-bold uppercase tracking-widest text-indigo-600">
+                            Transferencia de Control
+                        </span>
+                        <h3 class="text-base font-bold text-slate-900">
+                            Ceder sitio: <span x-text="handoverTenantName" class="text-indigo-700"></span>
+                        </h3>
+                    </div>
+                    <button type="button" @click="handoverOpen = false"
+                            class="text-slate-400 hover:text-rose-500 transition text-xl px-1">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <form method="POST" :action="handoverAction" class="p-6 space-y-5">
+                    @csrf
+
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        El cliente podrá administrar este sitio desde su propia cuenta en el selector <strong>Sitio Activo</strong>. Tú conservarás acceso como Super Admin.
+                    </p>
+
+                    {{-- Selector de modo --}}
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                        <button type="button"
+                                @click="handoverMode = 'existing'"
+                                :class="handoverMode === 'existing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+                                class="py-2 px-3 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-user-check mr-1"></i> Cliente existente
+                        </button>
+                        <button type="button"
+                                @click="handoverMode = 'new'; selectedEmail = ''"
+                                :class="handoverMode === 'new' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+                                class="py-2 px-3 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-user-plus mr-1"></i> Crear cuenta nueva
+                        </button>
+                    </div>
+
+                    {{-- MODO 1: Cliente existente --}}
+                    <div x-show="handoverMode === 'existing'" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">
+                                Selecciona la cuenta del cliente *
+                            </label>
+                            <select name="client_email"
+                                    x-model="selectedEmail"
+                                    :disabled="handoverMode !== 'existing'"
+                                    :required="handoverMode === 'existing'"
+                                    class="w-full rounded-xl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                <option value="">-- Elige un cliente registrado --</option>
+                                @foreach($availableClients as $cUser)
+                                    <option value="{{ $cUser->email }}">
+                                        {{ $cUser->name }} ({{ $cUser->email }})
+                                    </option>
+                                @endforeach
+                            </select>
+                            @if($availableClients->isEmpty())
+                                <p class="text-[11px] text-amber-600 mt-1">
+                                    Aún no hay cuentas de clientes registradas. Usa la pestaña «Crear cuenta nueva».
+                                </p>
+                            @endif
+                        </div>
+                    </div>
+
+                    {{-- MODO 2: Crear cuenta nueva --}}
+                    <div x-show="handoverMode === 'new'" style="display: none;" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">
+                                Nombre del cliente *
+                            </label>
+                            <input type="text" name="client_name"
+                                   :disabled="handoverMode !== 'new'"
+                                   :required="handoverMode === 'new'"
+                                   placeholder="Ej. María López"
+                                   class="w-full rounded-xl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">
+                                Correo de acceso *
+                            </label>
+                            <input type="email" name="client_email"
+                                   :disabled="handoverMode !== 'new'"
+                                   :required="handoverMode === 'new'"
+                                   placeholder="cliente@negocio.com"
+                                   class="w-full rounded-xl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">
+                                Contraseña inicial (mín. 8 caracteres) *
+                            </label>
+                            <input type="password" name="client_password"
+                                   minlength="8"
+                                   :disabled="handoverMode !== 'new'"
+                                   :required="handoverMode === 'new'"
+                                   placeholder="••••••••"
+                                   class="w-full rounded-xl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                        <input type="hidden" name="set_as_primary" value="0">
+                        <input type="checkbox" name="set_as_primary" value="1" checked
+                               class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500">
+                        <span class="text-xs text-slate-700 leading-snug">
+                            <strong>Marcar como sitio principal del cliente</strong>
+                            <span class="block text-[11px] text-slate-500">
+                                Al iniciar sesión abrirá directamente este sitio por defecto.
+                            </span>
+                        </span>
+                    </label>
+
+                    <div class="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
+                        <button type="button" @click="handoverOpen = false"
+                                class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                            Cancelar
+                        </button>
+                        <button type="submit"
+                                class="px-5 py-2.5 rounded-xl bg-brandDark hover:bg-brandLight text-white text-xs font-bold shadow-md transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-paper-plane"></i> Ceder Sitio
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
