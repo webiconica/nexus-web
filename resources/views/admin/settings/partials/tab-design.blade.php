@@ -161,15 +161,22 @@
     <!-- Tipografía Principal -->
     <div class="bg-gray-50 p-4 rounded-2xl border border-gray-200">
         <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1.5">Tipografía Principal (Google Fonts)</label>
-        <select x-model="theme.font" @change="buildTailwindScript(); loadPreviewFont()" class="w-full text-sm font-semibold bg-white border-gray-200 rounded-xl py-2.5 px-3">
-            <option value="Plus Jakarta Sans">Plus Jakarta Sans — Moderna & Geométrica</option>
-            <option value="Inter">Inter — Limpia & SaaS</option>
-            <option value="Montserrat">Montserrat — Versátil & Corporativa</option>
-            <option value="Poppins">Poppins — Amigable & Digital</option>
-            <option value="Space Grotesk">Space Grotesk — Tecnológica & Editorial</option>
-            <option value="Playfair Display">Playfair Display — Elegante & Serif</option>
-            <option value="Oswald">Oswald — Impacto & Titulares Fuertes</option>
-        </select>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 col-span-full">
+    <div class="bg-white p-3 rounded-2xl border border-gray-200">
+        @include('admin.settings.partials.google-font-picker', [
+            'role'  => 'body',
+            'label' => 'Tipografía de Contenido / Párrafos',
+        ])
+    </div>
+
+    <div class="bg-white p-3 rounded-2xl border border-gray-200">
+        @include('admin.settings.partials.google-font-picker', [
+            'role'       => 'heading',
+            'label'      => 'Tipografía de Encabezados (H1–H6)',
+            'allowEmpty' => true,
+        ])
+    </div>
+</div>
     </div>
 
     <!-- Código Tailwind Config (Colapsable / Editable) -->

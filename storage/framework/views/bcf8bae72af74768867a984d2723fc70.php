@@ -7,7 +7,7 @@
             </h4>
             <p class="text-[11px] text-emerald-600 font-semibold flex items-center gap-1.5 mt-0.5">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                Sincronizado con tu paleta, layout y estructura
+                Sincronizado con tu paleta, fuentes, layout y estructura
             </p>
         </div>
 
@@ -53,7 +53,7 @@
     <!-- Marco Simulador del Navegador -->
     <div class="mx-auto transition-all duration-300" :class="previewDevice === 'mobile' ? 'max-w-[330px]' : 'w-full'">
         <div class="rounded-2xl overflow-hidden border border-gray-300 shadow-lg bg-white"
-             :style="`font-family: '${theme.font}', Inter, sans-serif; background-color: ${theme.brandBg};`">
+             :style="`font-family: '${getFontDetails(theme.font).fontName}', ${getFontDetails(theme.font).cssFallback}; background-color: ${theme.brandBg};`">
 
             <!-- Barra superior falsa de navegador -->
             <div class="bg-slate-900 px-3 py-2 flex items-center justify-between text-[10px] text-slate-400">
@@ -106,7 +106,7 @@
                                     <template x-if="headerLogoPreview && header.show_brand_text">
                                         <span class="flex flex-col leading-tight text-left">
                                             <span class="font-black tracking-tight text-sm"
-                                                  :style="`color: ${headerStyles().heading};`"
+                                                  :style="`color: ${headerStyles().heading}; ${headingFontStyle()}`"
                                                   x-text="(header.brand_title && header.brand_title.trim()) ? header.brand_title : (siteName || 'Mi Marca')"></span>
                                             <span x-show="header.brand_subtitle && header.brand_subtitle.trim() !== ''"
                                                   class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
@@ -115,7 +115,9 @@
                                         </span>
                                     </template>
                                     <template x-if="!headerLogoPreview">
-                                        <span class="font-black tracking-tight text-base" :style="`color: ${headerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
+                                        <span class="font-black tracking-tight text-base"
+                                              :style="`color: ${headerStyles().heading}; ${headingFontStyle()}`"
+                                              x-text="siteName || 'Mi Marca'"></span>
                                     </template>
                                 </div>
 
@@ -165,7 +167,7 @@
                                 <template x-if="headerLogoPreview && header.show_brand_text">
                                     <span class="flex flex-col leading-tight text-left">
                                         <span class="font-black tracking-tight text-sm"
-                                              :style="`color: ${headerStyles().heading};`"
+                                              :style="`color: ${headerStyles().heading}; ${headingFontStyle()}`"
                                               x-text="(header.brand_title && header.brand_title.trim()) ? header.brand_title : (siteName || 'Mi Marca')"></span>
                                         <span x-show="header.brand_subtitle && header.brand_subtitle.trim() !== ''"
                                               class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
@@ -174,7 +176,9 @@
                                     </span>
                                 </template>
                                 <template x-if="!headerLogoPreview">
-                                    <span class="font-black tracking-tight text-base" :style="`color: ${headerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
+                                    <span class="font-black tracking-tight text-base"
+                                          :style="`color: ${headerStyles().heading}; ${headingFontStyle()}`"
+                                          x-text="siteName || 'Mi Marca'"></span>
                                 </template>
                             </div>
 
@@ -244,15 +248,15 @@
                  :style="`background-color: ${theme.brandBg};`">
 
                 <div class="bg-white/95 rounded-2xl p-5 shadow-sm border border-black/5 space-y-3">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider max-w-full"
                           :style="`background-color: ${theme.brandLight}22; color: ${theme.brandDark};`">
-                        <span class="w-1.5 h-1.5 rounded-full" :style="`background-color: ${theme.brandLight};`"></span>
-                        <span x-text="(siteLayout === 'store' ? 'Tienda' : (siteLayout === 'blog' ? 'Revista / Blog' : 'Hero')) + ' · ' + theme.font"></span>
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" :style="`background-color: ${theme.brandLight};`"></span>
+                        <span class="truncate" x-text="(siteLayout === 'store' ? 'Tienda' : (siteLayout === 'blog' ? 'Revista / Blog' : 'Hero')) + ' · ' + fontBadgeLabel()"></span>
                     </span>
 
                     <h3 class="font-black leading-tight"
                         :class="previewDevice === 'mobile' ? 'text-lg' : 'text-xl'"
-                        :style="`color: ${theme.brandDark};`">
+                        :style="`color: ${theme.brandDark}; ${headingFontStyle()}`">
                         Potencia tu negocio con <span x-text="siteName || 'tu marca'"></span>
                     </h3>
 
@@ -324,6 +328,19 @@
                         <span class="text-[9px] font-mono text-gray-500 block truncate" x-text="theme.brandBg"></span>
                     </div>
                 </div>
+
+                <!-- Resumen de tipografías activas -->
+                <div class="bg-white rounded-xl px-3 py-2 border border-black/5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-600">
+                    <span class="truncate">
+                        <strong class="text-gray-800">Encabezados:</strong>
+                        <span :style="headingFontStyle()" x-text="headingFontName()"></span>
+                    </span>
+                    <span class="truncate">
+                        <strong class="text-gray-800">Contenido:</strong>
+                        <span :style="`font-family: '${getFontDetails(theme.font).fontName}', ${getFontDetails(theme.font).cssFallback};`"
+                              x-text="getFontDetails(theme.font).fontName"></span>
+                    </span>
+                </div>
             </div>
 
             <!-- 3. PREVISUALIZACIÓN DE PIE DE PÁGINA (FOOTER) -->
@@ -346,7 +363,7 @@
                                 <template x-if="(footerLogoPreview || headerLogoPreview) && footer.show_brand_text">
                                     <span class="flex flex-col leading-tight text-left">
                                         <span class="font-black text-xs tracking-tight"
-                                              :style="`color: ${footerStyles().heading};`"
+                                              :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`"
                                               x-text="(footer.brand_title && footer.brand_title.trim()) ? footer.brand_title : (siteName || 'Mi Marca')"></span>
                                         <span x-show="footer.brand_subtitle && footer.brand_subtitle.trim() !== ''"
                                               class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
@@ -354,7 +371,9 @@
                                     </span>
                                 </template>
                                 <template x-if="!(footerLogoPreview || headerLogoPreview)">
-                                    <span class="font-black text-sm" :style="`color: ${footerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
+                                    <span class="font-black text-sm"
+                                          :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`"
+                                          x-text="siteName || 'Mi Marca'"></span>
                                 </template>
                             </div>
 
@@ -397,7 +416,7 @@
                                 <template x-if="(footerLogoPreview || headerLogoPreview) && footer.show_brand_text">
                                     <span class="flex flex-col leading-tight text-left">
                                         <span class="font-black text-sm tracking-tight"
-                                              :style="`color: ${footerStyles().heading};`"
+                                              :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`"
                                               x-text="(footer.brand_title && footer.brand_title.trim()) ? footer.brand_title : (siteName || 'Mi Marca')"></span>
                                         <span x-show="footer.brand_subtitle && footer.brand_subtitle.trim() !== ''"
                                               class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
@@ -405,7 +424,9 @@
                                     </span>
                                 </template>
                                 <template x-if="!(footerLogoPreview || headerLogoPreview)">
-                                    <span class="font-black text-base" :style="`color: ${footerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
+                                    <span class="font-black text-base"
+                                          :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`"
+                                          x-text="siteName || 'Mi Marca'"></span>
                                 </template>
                             </div>
 
@@ -450,7 +471,7 @@
                                     <template x-if="(footerLogoPreview || headerLogoPreview) && footer.show_brand_text">
                                         <span class="flex flex-col leading-tight text-left">
                                             <span class="font-black text-sm tracking-tight"
-                                                  :style="`color: ${footerStyles().heading};`"
+                                                  :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`"
                                                   x-text="(footer.brand_title && footer.brand_title.trim()) ? footer.brand_title : (siteName || 'Mi Marca')"></span>
                                             <span x-show="footer.brand_subtitle && footer.brand_subtitle.trim() !== ''"
                                                   class="text-[8px] font-bold uppercase tracking-[0.14em] opacity-75"
@@ -458,7 +479,9 @@
                                         </span>
                                     </template>
                                     <template x-if="!(footerLogoPreview || headerLogoPreview)">
-                                        <span class="font-black text-sm block" :style="`color: ${footerStyles().heading};`" x-text="siteName || 'Mi Marca'"></span>
+                                        <span class="font-black text-sm block"
+                                              :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`"
+                                              x-text="siteName || 'Mi Marca'"></span>
                                     </template>
                                 </div>
                                 <p class="text-[10px] leading-relaxed opacity-80"
@@ -471,7 +494,8 @@
                             </div>
 
                             <div :class="previewDevice === 'desktop' ? 'col-span-3' : 'col-span-1'">
-                                <h5 class="text-[10px] font-bold uppercase tracking-wider mb-2" :style="`color: ${footerStyles().heading};`">Navegación</h5>
+                                <h5 class="text-[10px] font-bold uppercase tracking-wider mb-2"
+                                    :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`">Navegación</h5>
                                 <ul class="space-y-1 text-[10px]">
                                     <template x-for="(m, idx) in previewMenuItems.slice(0, 4)" :key="idx">
                                         <li x-text="m.title"></li>
@@ -480,7 +504,8 @@
                             </div>
 
                             <div :class="previewDevice === 'desktop' ? 'col-span-4' : 'col-span-1'" class="space-y-2">
-                                <h5 class="text-[10px] font-bold uppercase tracking-wider" :style="`color: ${footerStyles().heading};`">Contacto & Redes</h5>
+                                <h5 class="text-[10px] font-bold uppercase tracking-wider"
+                                    :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`">Contacto & Redes</h5>
                                 <div x-show="footer.show_contact" class="space-y-1 text-[10px] opacity-85">
                                     <p x-show="whatsappNumber" class="flex items-center gap-1.5">
                                         <i class="fa-brands fa-whatsapp"></i>
@@ -509,7 +534,8 @@
                          :class="(footer.show_product_categories && footer.show_recent_posts && previewDevice === 'desktop') ? 'grid-cols-2' : 'grid-cols-1'"
                          :style="`border-color: ${footerStyles().border};`">
                         <div x-show="footer.show_product_categories" class="space-y-1.5">
-                            <span class="text-[9px] font-bold uppercase tracking-wider block" :style="`color: ${footerStyles().heading};`">Catálogo</span>
+                            <span class="text-[9px] font-bold uppercase tracking-wider block"
+                                  :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`">Catálogo</span>
                             <div class="flex flex-wrap gap-1">
                                 <span class="px-2 py-0.5 rounded text-[9px] font-semibold" :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">Destacados</span>
                                 <span class="px-2 py-0.5 rounded text-[9px] font-semibold" :style="`background-color: ${footerStyles().chipBg}; color: ${footerStyles().chipText};`">Novedades</span>
@@ -518,7 +544,8 @@
                         </div>
 
                         <div x-show="footer.show_recent_posts" class="space-y-1">
-                            <span class="text-[9px] font-bold uppercase tracking-wider block" :style="`color: ${footerStyles().heading};`">Últimas Entradas del Blog</span>
+                            <span class="text-[9px] font-bold uppercase tracking-wider block"
+                                  :style="`color: ${footerStyles().heading}; ${headingFontStyle()}`">Últimas Entradas del Blog</span>
                             <p class="text-[9px] opacity-80 truncate">• Guía práctica para tu negocio</p>
                             <p class="text-[9px] opacity-80 truncate">• Tendencias y consejos recientes</p>
                         </div>

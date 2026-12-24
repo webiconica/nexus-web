@@ -4,33 +4,74 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>{{ $post->title ?? $page->meta_title ?? $page->title ?? ($globalSettings['site_name'] ?? 'Mi Empresa') }}</title>
+    @php
+        $siteName = trim((string) ($globalSettings['site_name'] ?? 'Mi Empresa'));
+        $siteDesc = trim((string) ($globalSettings['site_description'] ?? ''));
 
-    @if(!empty($post->meta_description) || !empty($page->meta_description) || !empty($globalSettings['site_description']))
-        <meta name="description" content="{{ $post->meta_description ?? $page->meta_description ?? $globalSettings['site_description'] }}">
+        if (isset($post)) {
+            $seoTitle = trim((string) ($post->meta_title ?? ''))
+                ?: trim((string) ($post->title ?? ''))
+                ?: $siteName;
+
+            $seoDescription = trim((string) ($post->meta_description ?? ''))
+                ?: trim((string) ($post->excerpt ?? ''))
+                ?: $siteDesc;
+
+            $seoKeywords = trim((string) ($post->meta_keywords ?? ''));
+
+            $ogImage = trim((string) ($post->og_image_path ?? ''))
+                ?: trim((string) ($post->featured_image ?? ''))
+                ?: null;
+
+            $ogType = 'article';
+        } elseif (isset($page)) {
+            $seoTitle = trim((string) ($page->meta_title ?? ''))
+                ?: trim((string) ($page->title ?? ''))
+                ?: $siteName;
+
+            $seoDescription = trim((string) ($page->meta_description ?? ''))
+                ?: $siteDesc;
+
+            $seoKeywords = trim((string) ($page->meta_keywords ?? ''));
+
+            $ogImage = trim((string) ($page->og_image_path ?? '')) ?: null;
+
+            $ogType = 'website';
+        } else {
+            $seoTitle       = $siteName;
+            $seoDescription = $siteDesc;
+            $seoKeywords    = '';
+            $ogImage        = null;
+            $ogType         = 'website';
+        }
+
+        $faviconUrl = (isset($page) && trim((string) ($page->favicon_path ?? '')) !== '')
+            ? trim((string) $page->favicon_path)
+            : (!empty(trim((string) ($globalSettings['favicon'] ?? '')))
+                ? asset('storage/' . ltrim(trim((string) $globalSettings['favicon']), '/'))
+                : asset('favicon.ico'));
+    @endphp
+
+    <title>{{ $seoTitle }}</title>
+
+    @if($seoDescription !== '')
+        <meta name="description" content="{{ $seoDescription }}">
     @endif
 
-    @if((isset($post) && $post->meta_keywords) || (isset($page) && $page->meta_keywords))
-        <meta name="keywords" content="{{ $post->meta_keywords ?? $page->meta_keywords }}">
+    @if($seoKeywords !== '')
+        <meta name="keywords" content="{{ $seoKeywords }}">
     @endif
 
     <link rel="canonical" href="{{ url()->current() }}">
+    <link rel="icon" href="{{ $faviconUrl }}">
 
-    <link rel="icon" type="image/x-icon" href="{{ (isset($page) && $page->favicon_path) ? $page->favicon_path : (isset($globalSettings['favicon']) ? asset('storage/' . $globalSettings['favicon']) : asset('favicon.ico')) }}">
-
-    <meta property="og:type" content="{{ isset($post) ? 'article' : 'website' }}">
+    <meta property="og:type" content="{{ $ogType }}">
     <meta property="og:url" content="{{ url()->current() }}">
-    <meta property="og:title" content="{{ $post->title ?? $page->meta_title ?? $page->title ?? ($globalSettings['site_name'] ?? 'Mi Empresa') }}">
+    <meta property="og:title" content="{{ $seoTitle }}">
 
-    @if(!empty($post->meta_description) || !empty($page->meta_description) || !empty($globalSettings['site_description']))
-        <meta property="og:description" content="{{ $post->meta_description ?? $page->meta_description ?? $globalSettings['site_description'] }}">
+    @if($seoDescription !== '')
+        <meta property="og:description" content="{{ $seoDescription }}">
     @endif
-
-    @php
-        $ogImage = (isset($post) && $post->og_image_path) ? $post->og_image_path
-                 : ((isset($post) && $post->featured_image) ? $post->featured_image
-                 : ((isset($page) && $page->og_image_path) ? $page->og_image_path : null));
-    @endphp
 
     @if($ogImage)
         <meta property="og:image" content="{{ $ogImage }}">

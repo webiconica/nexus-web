@@ -882,6 +882,16 @@ TEXT;
             activeTab: <?php echo \Illuminate\Support\Js::from(session('active_tab', 'generales'))->toHtml() ?>,
             previewDevice: 'desktop',
             previewSection: 'all',
+            _fontListenerBound: false,
+
+            theme: Object.assign({
+                brandDark: '#1A0B5E',
+                brandLight: '#9484F7',
+                brandGray: '#606060',
+                brandBg: '#FBFBFE',
+                font: 'Plus Jakarta Sans',
+                heading_font: ''
+            }, savedTheme || {}),
 
             // Layout de portada
             siteLayout: <?php echo \Illuminate\Support\Js::from($settings['site_layout'] ?? 'general')->toHtml() ?>,
@@ -978,6 +988,13 @@ TEXT;
                     this.buildTailwindScript();
                 }
                 this.loadPreviewFont();
+
+                if (!this._fontListenerBound) {
+                    this._fontListenerBound = true;
+                    window.addEventListener('cms-font-selected', (e) => {
+                        this.applySelectedFont(e.detail);
+                    });
+                }
             },
 
             switchTab(tab) {
@@ -1014,9 +1031,97 @@ TEXT;
                 setTimeout(() => { this.layoutPresetNotice = ''; }, 6000);
             },
 
-            loadPreviewFont() {
-                const fontName = this.theme.font || 'Plus Jakarta Sans';
-                const href = `https://fonts.googleapis.com/css2?family=${fontName.replace(/ /g, '+')}:wght@400;500;600;700;800;900&display=swap`;
+            
+            getFontDetails(rawFontName = null, fontObj = null) {
+                const candidate = (fontObj && fontObj.family) || rawFontName || this.theme.font || 'Plus Jakarta Sans';
+                const fontName = String(candidate).replace(/["'\\]/g, '').trim() || 'Plus Jakarta Sans';
+                const meta = fontObj
+                    || (window.__cmsGoogleFontsMap && window.__cmsGoogleFontsMap[fontName])
+                    || null;
+
+                let fontQuery = '';
+                if (meta && meta.css_query) {
+                    fontQuery = meta.css_query;
+                } else {
+                    const encodedName = encodeURIComponent(fontName).replace(/%20/g, '+');
+                    const matches = Array.from((this.tailwindScript || '').matchAll(/[?&]family=([^&"']+)/gi));
+                    const found = matches.find((m) => m[1].split(':')[0].toLowerCase() === encodedName.toLowerCase());
+                    fontQuery = found ? found[1] : encodedName;
+                }
+
+                const category = meta ? meta.category : '';
+                let fallbackStack = `'Inter', 'sans-serif'`;
+                let cssFallback = 'Inter, sans-serif';
+                if (category === 'serif') {
+                    fallbackStack = `'Georgia', 'serif'`;
+                    cssFallback = 'Georgia, serif';
+                } else if (category === 'monospace') {
+                    fallbackStack = `'ui-monospace', 'monospace'`;
+                    cssFallback = 'ui-monospace, monospace';
+                } else if (category === 'handwriting') {
+                    fallbackStack = `'cursive'`;
+                    cssFallback = 'cursive';
+                }
+
+                return { fontName, fontQuery, fallbackStack, cssFallback };
+            },
+
+            headingFontName() {
+                const h = String(this.theme.heading_font || '').replace(/["'\\]/g, '').trim();
+                return h || this.theme.font || 'Plus Jakarta Sans';
+            },
+
+            headingFontStyle() {
+                const { fontName, cssFallback } = this.getFontDetails(this.headingFontName());
+                return `font-family: '${fontName}', ${cssFallback};`;
+            },
+
+            fontBadgeLabel() {
+                const body = this.theme.font || 'Plus Jakarta Sans';
+                const head = (this.theme.heading_font || '').trim();
+                if (head && head.toLowerCase() !== body.toLowerCase()) {
+                    return `${head} / ${body}`;
+                }
+                return body;
+            },
+
+            applySelectedFont(detail) {
+                if (!detail) return;
+                // Compatibilidad si llega solo un objeto de fuente
+                if (!('role' in detail) && detail.family) {
+                    this.theme.font = detail.family;
+                    this.buildTailwindScript(detail, null);
+                    window.dispatchEvent(new CustomEvent('cms-font-sync', { detail: { role: 'body', family: detail.family } }));
+                    return;
+                }
+
+                if (detail.role === 'heading') {
+                    this.theme.heading_font = detail.font ? detail.font.family : '';
+                    this.buildTailwindScript(null, detail.font || null);
+                } else if (detail.font && detail.font.family) {
+                    this.theme.font = detail.font.family;
+                    this.buildTailwindScript(detail.font, null);
+                    window.dispatchEvent(new CustomEvent('cms-font-sync', { detail: { role: 'body', family: detail.font.family } }));
+                }
+            },
+
+            loadPreviewFont(bodyFontObj = null, headingFontObj = null) {
+                const body = this.getFontDetails(this.theme.font, bodyFontObj);
+                const hasSeparateHeading = Boolean(
+                    this.theme.heading_font
+                    && this.theme.heading_font.trim() !== ''
+                    && this.theme.heading_font.trim().toLowerCase() !== body.fontName.toLowerCase()
+                );
+
+                const families = [`family=${body.fontQuery}`];
+                if (hasSeparateHeading) {
+                    const heading = this.getFontDetails(this.theme.heading_font, headingFontObj);
+                    if (heading.fontQuery !== body.fontQuery) {
+                        families.unshift(`family=${heading.fontQuery}`);
+                    }
+                }
+
+                const href = `https://fonts.googleapis.com/css2?${families.join('&')}&display=swap`;
                 let link = document.getElementById('live-preview-google-font');
                 if (!link) {
                     link = document.createElement('link');
@@ -1024,10 +1129,14 @@ TEXT;
                     link.rel = 'stylesheet';
                     document.head.appendChild(link);
                 }
-                if (link.href !== href) {
+                if (link.getAttribute('href') !== href) {
                     link.href = href;
                 }
+                return href;
             },
+            
+
+            
 
             previewImage(event, targetProp) {
                 const file = event.target.files[0];
@@ -1224,10 +1333,16 @@ TEXT;
                         this.theme.brandLight = json.data.brandLight;
                         this.theme.brandGray = json.data.brandGray;
                         this.theme.brandBg = json.data.brandBg;
-                        this.theme.font = json.data.font;
+                        this.theme.font = json.data.font;         
+                        this.theme.heading_font = json.data.heading_font || '';
 
                         this.buildTailwindScript();
+                        window.dispatchEvent(new CustomEvent('cms-font-sync', { detail: { role: 'body', family: this.theme.font } }));
+                        window.dispatchEvent(new CustomEvent('cms-font-sync', { detail: { role: 'heading', family: this.theme.heading_font } }));
+
+                
                         this.loadPreviewFont();
+                        window.dispatchEvent(new CustomEvent('cms-font-sync', { detail: this.theme.font }));
                     } else {
                         alert(json.message || 'No se pudo generar la paleta con IA.');
                     }
@@ -1282,9 +1397,28 @@ TEXT;
                 }
             },
 
-            buildTailwindScript() {
-                const fontUrlName = this.theme.font.replace(/ /g, '+');
-                this.tailwindScript = `<link href="https://fonts.googleapis.com/css2?family=${fontUrlName}:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">\n<script>\n    tailwind.config = {\n        theme: {\n            extend: {\n                fontFamily: {\n                    sans: ['"${this.theme.font}"', 'Inter', 'sans-serif'],\n                },\n                colors: {\n                    brandDark: '${this.theme.brandDark}',\n                    brandLight: '${this.theme.brandLight}',\n                    brandGray: '${this.theme.brandGray}',\n                    brandBg: '${this.theme.brandBg}',\n                }\n            }\n        }\n    }\n<\/script>`;
+            buildTailwindScript(bodyFontObj = null, headingFontObj = null) {
+                const body = this.getFontDetails(this.theme.font, bodyFontObj);
+                const rawHeading = String(this.theme.heading_font || '').trim();
+                const hasSeparateHeading = Boolean(
+                    rawHeading && rawHeading.toLowerCase() !== body.fontName.toLowerCase()
+                );
+
+                const heading = hasSeparateHeading
+                    ? this.getFontDetails(rawHeading, headingFontObj)
+                    : body;
+
+                const href = this.loadPreviewFont(bodyFontObj, headingFontObj);
+
+                const headingConfigLine = hasSeparateHeading
+                    ? `\n                    heading: ['"${heading.fontName}"', ${heading.fallbackStack}],\n                    display: ['"${heading.fontName}"', ${heading.fallbackStack}],`
+                    : '';
+
+                const headingStyleBlock = hasSeparateHeading
+                    ? `\n<style>\n    h1:not(.font-sans), h2:not(.font-sans), h3:not(.font-sans), h4:not(.font-sans), h5:not(.font-sans), h6:not(.font-sans), .font-heading, .prose :is(h1, h2, h3, h4, h5, h6):not(.font-sans) {\n        font-family: '${heading.fontName}', ${heading.cssFallback};\n    }\n<\/style>`
+                    : '';
+
+                this.tailwindScript = `<link href="${href}" rel="stylesheet">\n<script>\n    tailwind.config = {\n        theme: {\n            extend: {\n                fontFamily: {\n                    sans: ['"${body.fontName}"', ${body.fallbackStack}],${headingConfigLine}\n                },\n                colors: {\n                    brandDark: '${this.theme.brandDark}',\n                    brandLight: '${this.theme.brandLight}',\n                    brandGray: '${this.theme.brandGray}',\n                    brandBg: '${this.theme.brandBg}',\n                }\n            }\n        }\n    }\n<\/script>${headingStyleBlock}`;
             },
 
             syncMainWhatsapp() {

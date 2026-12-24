@@ -117,7 +117,7 @@ class GeminiService
      *
      * @throws AiInsufficientBalanceException
      */
-    public function generateImage(string $imagePrompt, string $topic, string $module = 'images'): string
+    public function generateImage(string $imagePrompt, string $topic, string $module = 'images', string $aspectRatio = '16:9'): string
     {
         $creds = $this->resolveCredentials();
 
@@ -139,6 +139,8 @@ class GeminiService
         $costUsd     = 0.04;
         $errors      = [];
 
+        $aspectRatio = in_array($aspectRatio, ['1:1', '16:9', '9:16', '4:3', '3:4'], true) ? $aspectRatio : '16:9';
+
         // 1. Intentar primero con modelos Imagen 4 (:predict)
         $imagenModels = [
             'imagen-4.0-generate-001'      => 0.04,
@@ -154,7 +156,7 @@ class GeminiService
                 ],
                 'parameters' => [
                     'sampleCount' => 1,
-                    'aspectRatio' => '16:9',
+                    'aspectRatio' => $aspectRatio,
                 ],
             ]);
 
@@ -182,11 +184,15 @@ class GeminiService
             foreach ($fallbackModels as $modelName => $cost) {
                 $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key={$apiKey}";
 
+                $fallbackPrompt = $aspectRatio === '1:1'
+                    ? "Generate a high-quality 1:1 square minimal brand icon/emblem centered on a clean background with no embedded text: {$imagePrompt}"
+                    : "Generate a high-quality {$aspectRatio} landscape editorial cover image with no embedded text: {$imagePrompt}";
+
                 $response = Http::timeout(60)->post($url, [
                     'contents' => [
                         [
                             'parts' => [
-                                ['text' => "Generate a high-quality 16:9 landscape editorial cover image with no embedded text: {$imagePrompt}"],
+                                ['text' => $fallbackPrompt],
                             ],
                         ],
                     ],

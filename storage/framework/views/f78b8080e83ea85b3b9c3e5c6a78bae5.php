@@ -34,6 +34,18 @@
                 </div>
             <?php endif; ?>
 
+            <?php if(in_array(session('status'), ['pagina-creada', 'pagina-actualizada'], true)): ?>
+                <script>
+                    try {
+                        const pendingKey = sessionStorage.getItem('cms_page_draft_pending_clear');
+                        if (pendingKey) {
+                            localStorage.removeItem(pendingKey);
+                            sessionStorage.removeItem('cms_page_draft_pending_clear');
+                        }
+                    } catch (e) {}
+                </script>
+            <?php endif; ?>
+
             <div class="bg-white overflow-hidden shadow-xl sm:rounded-3xl border border-gray-100">
                 <div class="p-8 text-gray-900">
                     <?php if($pages->isEmpty()): ?>

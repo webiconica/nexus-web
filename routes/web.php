@@ -187,10 +187,13 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::post('/settings/reset-ai-usage', [SettingController::class, 'resetAiUsage'])->name('settings.reset-ai-usage');
     Route::post('/ai/generate-content', [AiContentController::class, 'generate'])->name('ai.generate');
     Route::post('/ai/generate-module', [AiContentController::class, 'generateModule'])->name('ai.generate-module');
+    Route::post('/ai/generate-seo', [AiContentController::class, 'generateSeo'])->name('ai.generate-seo');
     Route::post('/ai/refine-module', [AiContentController::class, 'refineModule'])->name('ai.refine-module');
     Route::post('/settings/generate-theme', [SettingController::class, 'generateTheme'])->name('settings.generate-theme');
     Route::post('/settings/generate-description', [SettingController::class, 'generateDescription'])
         ->name('settings.generate-description');
+
+    Route::get('/settings/google-fonts', [SettingController::class, 'googleFonts'])->name('settings.google-fonts');
 
     // Módulo Protagonista: CRM Omnicanal & Embudo
     Route::get('/crm', [CrmController::class, 'index'])->name('crm.index');

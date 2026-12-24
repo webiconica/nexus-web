@@ -203,7 +203,6 @@ EOT;
                         $module
                     );
                 } catch (AiInsufficientBalanceException $imgBalEx) {
-                    // Si solo pidió la imagen, relanzar para responder 402; si ya se generó texto/SEO, devolverlos sin perderlos
                     if (!$genContent && !$genMeta) {
                         throw $imgBalEx;
                     }
@@ -302,7 +301,7 @@ EOT;
                 $schema
             );
 
-            $htmlContent = preg_replace('/^```html\s*|\s*```$/i', '', trim($aiData['html'] ?? ''));
+            $htmlContent = (string) (preg_replace('/^\s*```(?:html)?\s*|\s*```\s*$/i', '', trim($aiData['html'] ?? '')) ?? trim($aiData['html'] ?? ''));
             $htmlContent = $this->ensureTurnstileInForms($htmlContent);
 
             return response()->json([
@@ -344,9 +343,11 @@ EOT;
             ], 403);
         }
 
+        @set_time_limit(120);
+
         $validated = $request->validate([
             'current_html'      => 'required|string',
-            'instruction'       => 'required|string|max:1500',
+            'instruction'       => 'required|string|max:4000',
             'model'             => 'required|string',
             'selected_images'   => 'nullable|array',
             'selected_images.*' => 'string',
@@ -362,10 +363,11 @@ EOT;
             }
 
             $prompt = <<<EOT
-Eres un desarrollador experto en Tailwind CSS, Alpine.js y FontAwesome 6.
+Eres un desarrollador frontend senior experto en Tailwind CSS, Alpine.js 3.x y FontAwesome 6.
 El usuario ya tiene este módulo HTML diseñado y LE GUSTA SU DISEÑO Y ESTRUCTURA ACTUAL.
-Tu única tarea es aplicar la modificación solicitada respetando al 100% el diseño, colores, sombras, espaciados y estructura original en todo lo demás.
+Tu única tarea es aplicar los cambios solicitados respetando intactos el diseño, colores, sombras, espaciados, bordes, tipografías y textos NO mencionados en todo lo demás.
 
+=== CONTEXTO DE REFERENCIA DEL SITIO (NO copies etiquetas <link>, <script> ni <style> en tu salida) ===
 {$siteContext}
 
 === CÓDIGO HTML ACTUAL DEL MÓDULO (BASE OBLIGATORIA) ===
@@ -376,11 +378,15 @@ Tu única tarea es aplicar la modificación solicitada respetando al 100% el dis
 {$imagesNote}
 
 REGLAS ESTRICTAS:
-1. Mantén exactamente la misma estructura visual y clases Tailwind del bloque original, modificando únicamente los íconos, imágenes, textos o elementos que el usuario pidió cambiar.
-2. Si el usuario pide cambiar un ícono por otro, usa clases válidas de FontAwesome 6 (ej. `fa-solid fa-dog`, `fa-solid fa-paw`, `fa-solid fa-bone`, `fa-solid fa-scissors`, `fa-solid fa-shield-halved`, `fa-solid fa-bath`, `fa-solid fa-heart`, etc.).
-3. Si el usuario pide usar imágenes en lugar de íconos, reemplaza el contenedor del ícono por una imagen estilizada (`<img src="..." class="w-full h-48 object-cover rounded-2xl mb-5">` o avatar circular según convenga al diseño de la tarjeta).
-4. Garantiza alto contraste entre texto y fondo según las reglas de contraste activas.
-5. Devuelve únicamente el código HTML actualizado de la sección en el campo `html`.
+1. Mantén exactamente la misma estructura visual y clases Tailwind del bloque original, modificando únicamente los íconos, imágenes, textos, precios o elementos que el usuario pidió cambiar.
+2. Si el usuario pide eliminar imágenes o tarjetas, quita su contenedor correspondiente y reajusta `grid-cols-*` para evitar huecos vacíos.
+3. Si el usuario pide cambiar un ícono por otro, usa clases válidas de FontAwesome 6 (`fa-solid fa-...` / `fa-brands fa-...`).
+4. Si el usuario pide usar imágenes en lugar de íconos, reemplaza el contenedor del ícono por una imagen estilizada (`<img src="..." class="w-full h-48 object-cover rounded-2xl mb-5">` o avatar circular acorde al diseño de la tarjeta) con `alt` descriptivo.
+5. No inventes URLs de imágenes, enlaces ni teléfonos que no hayan sido proporcionados o que no existan ya en el código base.
+6. Conserva toda la interactividad Alpine.js 3.x (`x-data`, `x-show`, `@click`, `x-collapse`, `x-intersect.once`, `x-trap`, `x-mask`) y `style="display: none;"` en elementos inicialmente ocultos.
+7. Si el módulo contiene un `<form>`, conserva exactamente su atributo `id`, `@submit.prevent="sendWhatsAppMessage(\$event)"`, el honeypot `<input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off">`, los atributos `name="..."` en minúsculas, `:disabled="isSubmitting"` en el botón submit y el widget de Cloudflare Turnstile (`cf-turnstile`).
+8. Garantiza alto contraste (WCAG AA) entre texto y fondo según las reglas de contraste activas.
+9. Entrega ÚNICAMENTE el fragmento HTML actualizado de la sección (`<section>...</section>`) en el campo `html`. PROHIBIDO incluir `<!DOCTYPE>`, `<html>`, `<head>`, `<body>`, `<header>`, `<nav>`, `<footer>`, `<link>`, `<script>`, `<style>` ni sintaxis Blade (`@if`, `@foreach`, `{{ }}`).
 EOT;
 
             $schema = [
@@ -398,7 +404,7 @@ EOT;
                 $schema
             );
 
-            $htmlContent = preg_replace('/^```html\s*|\s*```$/i', '', trim($aiData['html'] ?? ''));
+            $htmlContent = (string) (preg_replace('/^\s*```(?:html)?\s*|\s*```\s*$/i', '', trim($aiData['html'] ?? '')) ?? trim($aiData['html'] ?? ''));
             $htmlContent = $this->ensureTurnstileInForms($htmlContent);
 
             return response()->json([
@@ -466,7 +472,7 @@ EOT;
             }
 
             if (!empty($vLines)) {
-                $blocks[] = "VIDEOS DE YOUTUBE REALES PARA INCRUSTAR (OBLIGATORIO — Convierte cada enlace al formato https://www.youtube.com/embed/ID_DEL_VIDEO dentro de contenedores responsivos aspect-video rounded-2xl overflow-hidden; colócalos en la sección indicada o en una galería de videos):\n"
+                $blocks[] = "VIDEOS DE YOUTUBE REALES PARA INCRUSTAR (OBLIGATORIO — Convierte cada enlace al formato [https://www.youtube.com/embed/ID_DEL_VIDEO](https://www.youtube.com/embed/ID_DEL_VIDEO) dentro de contenedores responsivos aspect-video rounded-2xl overflow-hidden; colócalos en la sección indicada o en una galería de videos):\n"
                     . implode("\n", $vLines);
             }
         }
@@ -493,11 +499,21 @@ EOT;
             : 'bg-white o bg-brandBg con títulos text-brandDark y párrafos text-slate-600';
         $darkSectionHint = 'bg-brandDark text-white (títulos SIEMPRE en text-white y párrafos en text-slate-300; NUNCA text-brandDark)';
 
-        $contrastRule = match ($prevBg) {
-            'dark' => "CONTRASTE VISUAL SUGERIDO: El módulo anterior tiene fondo OSCURO. A menos que el usuario pida fondo oscuro, usa fondo CLARO ({$lightSectionHint}) y devuelve bg_tone = \"light\".",
-            'light' => "CONTRASTE VISUAL SUGERIDO: El módulo anterior tiene fondo CLARO. Alterna visualmente usando un bloque oscuro elegante ({$darkSectionHint}) y devuelve bg_tone = \"dark\".",
-            default => "Define un fondo de alto impacto acorde al tipo de sección: si es oscuro usa {$darkSectionHint} (`bg_tone = \"dark\"`); si es claro usa {$lightSectionHint} (`bg_tone = \"light\"`).",
-        };
+        $bgPref = trim((string) ($fields['bg_preference'] ?? 'auto'));
+        if ($bgPref === 'dark') {
+            $contrastRule = "FONDO SOLICITADO POR EL USUARIO (OBLIGATORIO): Usa fondo OSCURO ({$darkSectionHint}) y devuelve bg_tone = \"dark\".";
+        } elseif ($bgPref === 'light') {
+            $contrastRule = "FONDO SOLICITADO POR EL USUARIO (OBLIGATORIO): Usa fondo CLARO ({$lightSectionHint}) y devuelve bg_tone = \"light\".";
+        } else {
+            $contrastRule = match ($prevBg) {
+                'dark' => "CONTRASTE VISUAL SUGERIDO: El módulo anterior tiene fondo OSCURO. A menos que el usuario pida fondo oscuro, usa fondo CLARO ({$lightSectionHint}) y devuelve bg_tone = \"light\".",
+                'light' => "CONTRASTE VISUAL SUGERIDO: El módulo anterior tiene fondo CLARO. Alterna visualmente usando un bloque oscuro elegante ({$darkSectionHint}) y devuelve bg_tone = \"dark\".",
+                default => "Define un fondo de alto impacto acorde al tipo de sección: si es oscuro usa {$darkSectionHint} (`bg_tone = \"dark\"`); si es claro usa {$lightSectionHint} (`bg_tone = \"light\"`).",
+            };
+        }
+
+        $centeredCardsSpec = 'CUADRÍCULA DE TARJETAS CENTRADAS LIMPIAS (ESTILO AGENCIA): Encabezado centrado con H2 grande de alto contraste (text-white si el fondo de la sección es oscuro, o text-brandDark/text-slate-900 si es claro) y subtítulo descriptivo. Debajo, grid responsivo (grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6) con tarjetas blancas (bg-white text-slate-900 rounded-2xl p-8 shadow-sm hover:shadow-xl transition text-center flex flex-col justify-between). Arriba un círculo centrado de color de acento (w-16 h-16 rounded-full bg-brandLight/20 o bg-brandLight text-white mx-auto mb-6 flex items-center justify-center) con el ícono o imagen circular, luego título en bold oscuro, párrafo descriptivo centrado en text-slate-600 y abajo un botón compacto centrado (px-5 py-2.5 bg-brandDark text-white text-xs font-bold rounded-lg hover:bg-brandLight transition).';
+        $freeSectionSpec = 'MÓDULO ABIERTO DISEÑADO A MEDIDA SEGÚN LA EXPLICACIÓN DEL USUARIO: Construye exactamente la sección, componente interactivo Alpine.js, calculadora, galería, comparativa o bloque visual que el usuario describe a continuación, aplicando diseño de agencia con Tailwind CSS, sombras refinadas, tipografía jerarquizada y total responsividad.';
 
         $variantSpecs = [
             // 1. GRUPO HERO
@@ -507,7 +523,8 @@ EOT;
             'hero_editorial' => 'HERO TIPOGRÁFICO / EDITORIAL CENTRADO: Diseño limpio y sofisticado centrado (max-w-4xl mx-auto text-center), etiqueta superior en mayúsculas, titular monumental con palabra resaltada en text-brandLight, párrafo de promesa y botones centrados.',
 
             // 2. GRUPO TARJETAS GENÉRICAS / SERVICIOS
-            'cards_centered_clean' => 'CUADRÍCULA DE TARJETAS CENTRADAS LIMPIAS (ESTILO AGENCIA): Encabezado centrado con H2 grande de alto contraste (text-white si el fondo de la sección es oscuro, o text-brandDark/text-slate-900 si es claro) y subtítulo descriptivo. Debajo, grid responsivo (grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6) con tarjetas blancas (bg-white text-slate-900 rounded-2xl p-8 shadow-sm hover:shadow-xl transition text-center flex flex-col justify-between). Arriba un círculo centrado de color de acento (w-16 h-16 rounded-full bg-brandLight/20 o bg-brandLight text-white mx-auto mb-6 flex items-center justify-center) con el ícono o imagen circular, luego título en bold oscuro, párrafo descriptivo centrado en text-slate-600 y abajo un botón compacto centrado (px-5 py-2.5 bg-brandDark text-white text-xs font-bold rounded-lg hover:bg-brandLight transition).',
+            'cards_centered_clean' => $centeredCardsSpec,
+            'services_circle_cards' => $centeredCardsSpec,
             'services_grid' => 'CUADRÍCULA DE TARJETAS MODERNAS ALINEADAS A LA IZQUIERDA: Grid responsivo (3 o 4 columnas) con tarjetas modernas, ícono o fotografía superior según el estilo visual elegido, título, descripción y enlace o botón de acción.',
             'split_feature_block' => 'BLOQUE GENÉRICO DIVIDIDO 50/50 (IMAGEN + TEXTO + LISTA): Sección de 2 columnas (grid-cols-1 lg:grid-cols-2 gap-12 items-center). Una columna con imagen destacada o composición visual redondeada y la otra con título, explicación detallada, viñetas con checks y botón CTA.',
             'services_tabs' => 'PESTAÑAS INTERACTIVAS DE CATEGORÍAS / SERVICIOS (ALPINE.JS): Selector por categorías x-data="{ tab: 0 }" con paneles detallados x-show (añade style="display: none;" en paneles inactivos).',
@@ -526,7 +543,7 @@ EOT;
             'steps_timeline' => 'RUTA PASO A PASO (TIMELINE): Pasos numerados (01, 02, 03...) conectados visualmente explicando el proceso de principio a fin.',
 
             // 6. GRUPO INTERACTIVO / CONFIANZA
-            'faq_accordion' => 'ACORDEÓN DE PREGUNTAS FRECUENTES (ALPINE.JS): Lista desplegable con x-data="{ open: 0 }" y style="display: none;" en respuestas cerradas.',
+            'faq_accordion' => 'ACORDEÓN DE PREGUNTAS FRECUENTES (ALPINE.JS): Lista desplegable con x-data="{ open: 0 }", x-collapse y style="display: none;" en respuestas cerradas.',
             'social_proof' => 'PRUEBA SOCIAL Y TESTIMONIOS: Tarjetas de reseñas verificadas con estrellas, nombre, cargo y métricas de confianza.',
 
             // 7. GRUPO CONTACTO / CIERRE
@@ -534,7 +551,8 @@ EOT;
             'cta_banner' => 'BANNER DE CIERRE / LLAMADO A LA ACCIÓN: Franja de alto impacto visual con titular persuasivo y botones directos conectados al WhatsApp o teléfono real del negocio.',
 
             // 8. MÓDULO ABIERTO / LIBRE A MEDIDA
-            'free_custom_section' => 'MÓDULO ABIERTO DISEÑADO A MEDIDA SEGÚN LA EXPLICACIÓN DEL USUARIO: Construye exactamente la sección, componente interactivo Alpine.js, calculadora, galería, comparativa o bloque visual que el usuario describe a continuación, aplicando diseño de agencia con Tailwind CSS, sombras refinadas, tipografía jerarquizada y total responsividad.',
+            'free_custom_section' => $freeSectionSpec,
+            'custom_free_block' => $freeSectionSpec,
         ];
 
         $specText = $variantSpecs[$variant] ?? "Sección web moderna variante {$variant}.";
@@ -550,7 +568,7 @@ EOT;
         }
 
         $visualStyleRule = '';
-        if (in_array($group, ['services', 'corporate_info', 'pricing'])) {
+        if (in_array($group, ['services', 'corporate_info', 'pricing'], true)) {
             $visualStyle = $fields['visual_style'] ?? 'icons';
             $visualStyleRule = match ($visualStyle) {
                 'images' => 'ELEMENTO VISUAL DE LAS TARJETAS (OBLIGATORIO): En lugar de íconos FontAwesome, diseña cada tarjeta con una FOTOGRAFÍA / IMAGEN destacada en la parte superior (`w-full h-48 object-cover rounded-2xl mb-5`) o avatar circular grande (`w-20 h-20 rounded-full object-cover mx-auto mb-5 shadow-md`), usando las URLs de imágenes proporcionadas.',
@@ -559,12 +577,23 @@ EOT;
             };
         }
 
-        $extraInstructions = trim((string) ($fields['extra_instructions'] ?? ''));
-        $freePrompt = trim((string) ($fields['free_prompt'] ?? ''));
+        // Compatibilidad con claves antiguas y nuevas enviadas por modular-page-builder.blade.php
+        $extraInstructions = trim((string) ($fields['extra_instructions'] ?? $fields['extra_notes'] ?? ''));
+        $freePrompt = trim((string) ($fields['free_prompt'] ?? $fields['free_description'] ?? ''));
+
+        $skipKeys = [
+            'page_context',
+            'visual_style',
+            'extra_instructions',
+            'extra_notes',
+            'free_prompt',
+            'free_description',
+            'bg_preference',
+        ];
 
         $userInputs = [];
         foreach ($fields as $k => $v) {
-            if (in_array($k, ['page_context', 'visual_style', 'extra_instructions', 'free_prompt']) || empty($v)) {
+            if (in_array($k, $skipKeys, true) || empty($v)) {
                 continue;
             }
             if (is_array($v)) {
@@ -623,11 +652,12 @@ ARQUITECTURA DEL MÓDULO SOLICITADO:
 
 REGLAS TÉCNICAS ESTRICTAS:
 1. Devuelve ÚNICAMENTE el código HTML de esta única sección (<section class="...">...</section>) en el campo `html`.
-2. PROHIBIDO incluir <html>, <head>, <body>, <header>, <nav>, <footer> o sintaxis Blade (@if, {{ }}).
-3. Si el usuario pidió un formulario en este módulo, usa `<form @submit.prevent="sendWhatsAppMessage(\$event)">` e incluye `<input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off">`.
-4. Usa contenedores max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 y espaciado profesional (py-16 md:py-24).
-5. En cualquier elemento Alpine.js con x-show que inicie oculto, agrega style="display: none;".
-6. Respeta rigurosamente las REGLAS ESTRICTAS DE CONTRASTE Y LEGIBILIDAD del sitio y usa los datos reales de contacto/redes si aplica.
+2. PROHIBIDO incluir <!DOCTYPE>, <html>, <head>, <body>, <header>, <nav>, <footer>, etiquetas <link>/<script>/<style> ni sintaxis Blade (@if, {{ }}).
+3. Plugins de Alpine.js YA cargados en el núcleo (NO agregues <script> CDN): puedes usar `x-intersect.once` (nunca ocultes el Hero inicial con `opacity-0`), `x-collapse`, `x-trap` / `x-trap.noscroll` y `x-mask` (evita máscara rígida de 10 dígitos en `name="telefono"` si hay prefijos internacionales).
+4. Si el usuario pidió un formulario en este módulo, usa `<form @submit.prevent="sendWhatsAppMessage(\$event)">` e incluye `<input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off">` y `:disabled="isSubmitting"` en el botón submit.
+5. Usa contenedores max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 y espaciado profesional (py-16 md:py-24).
+6. En cualquier elemento Alpine.js con x-show que inicie oculto, agrega style="display: none;".
+7. Respeta rigurosamente las REGLAS ESTRICTAS DE CONTRASTE Y LEGIBILIDAD del sitio y usa los datos reales de contacto/redes si aplica.
 EOT;
     }
 
@@ -785,7 +815,8 @@ EOT;
             'site_name',
             'tailwind_config_script',
             'contact_directory_json',
-            'turnstile_widget_code'
+            'turnstile_widget_code',
+            'tailwind_theme_json'
         ])->pluck('value', 'key');
 
         $context = [];
@@ -805,10 +836,22 @@ EOT;
                 : 'text-brandDark (o text-slate-900) en títulos y text-brandGray (o text-slate-600) en párrafos';
             $textOnBrandLight = $lightIsDark ? 'text-white' : 'text-slate-950';
             $grayWarning      = $grayIsDark
-                ? 'PROHIBIDO usar text-brandGray sobre fondos oscuros (bg-brandDark, bg-slate-900, bg-zinc-950 o bg-brandBg oscuro); en fondos oscuros usa text-slate-300 o text-white/80.'
+                ? 'PROHIBIDO usar text-brandGray sobre fondos oscuros (bg-brandDark, bg-slate-900, bg-slate-950, bg-zinc-950' . ($bgIsDark ? ' o bg-brandBg' : '') . '); en fondos oscuros usa text-slate-300 o text-white/80.'
                 : 'PROHIBIDO usar text-brandGray sobre fondos blancos/claros si queda muy pálido; en fondos claros usa text-slate-600 o text-slate-700.';
 
-            $context[] = "=== CONFIGURACIÓN DE ESTILO TAILWIND ACTIVA EN EL SITIO ===\n"
+            $fontHint = '';
+            $themeJson = !empty($settings['tailwind_theme_json'])
+                ? json_decode((string) $settings['tailwind_theme_json'], true)
+                : null;
+            if (is_array($themeJson)) {
+                $bodyFont    = trim((string) ($themeJson['font'] ?? ''));
+                $headingFont = trim((string) ($themeJson['heading_font'] ?? ''));
+                if ($headingFont !== '' && strcasecmp($headingFont, $bodyFont) !== 0) {
+                    $fontHint = "TIPOGRAFÍAS ACTIVAS: Encabezados H1–H6 / `.font-heading` usan \"{$headingFont}\" automáticamente; texto de cuerpo usa \"{$bodyFont}\" (`font-sans`). Si un `<h4>–<h6>` pequeño (badge o etiqueta) debe mantener la fuente de lectura, agrégale `font-sans`.\n";
+                }
+            }
+
+            $context[] = "=== CONFIGURACIÓN DE ESTILO TAILWIND ACTIVA EN EL SITIO (solo referencia; NO copies <link> ni <script> en tu salida) ===\n"
                 . $settings['tailwind_config_script'] . "\n"
                 . "REGLAS ESTRICTAS DE CONTRASTE Y LEGIBILIDAD (OBLIGATORIO — NUNCA VIOLAR):\n"
                 . "1. PROHIBIDO poner texto oscuro sobre fondo oscuro (NUNCA combines `bg-brandDark`, `bg-slate-900`, `bg-slate-950`, `bg-zinc-950` o `bg-black` con `text-brandDark`, `text-gray-900` o `text-slate-900`).\n"
@@ -829,7 +872,7 @@ EOT;
                     if (empty($p['number'])) continue;
                     $cleanNum = preg_replace('/[^0-9]/', '', $p['number']);
                     $flags = [];
-                    if (!empty($p['is_whatsapp'])) $flags[] = "WhatsApp activo (enlace: https://wa.me/{$cleanNum})";
+                    if (!empty($p['is_whatsapp'])) $flags[] = "WhatsApp activo (enlace: [https://wa.me/](https://wa.me/){$cleanNum})";
                     if (!empty($p['is_call'])) $flags[] = "Llamada directa (enlace: tel:+{$cleanNum})";
                     $contactLines[] = "- Teléfono ({$p['label']}): {$p['number']} [" . implode(' | ', $flags) . "]";
                 }
@@ -911,13 +954,16 @@ EOT;
     }
 
     /**
-     * Obtiene el snippet de Turnstile desde Settings o .env
+     * Obtiene el snippet de Turnstile desde Settings, config o .env
      */
     protected function getTurnstileSnippet(): string
     {
         $turnstileHtml = trim((string) Setting::where('key', 'turnstile_widget_code')->value('value'));
-        if (empty($turnstileHtml) && env('TURNSTILE_SITE_KEY')) {
-            $turnstileHtml = '<div class="cf-turnstile my-4" data-sitekey="' . env('TURNSTILE_SITE_KEY') . '"></div>';
+        if (empty($turnstileHtml)) {
+            $siteKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY');
+            if (!empty($siteKey)) {
+                $turnstileHtml = '<div class="cf-turnstile my-4" data-sitekey="' . e($siteKey) . '"></div>';
+            }
         }
         return $turnstileHtml;
     }
@@ -937,5 +983,194 @@ EOT;
             ) ?? $html;
         }
         return $html;
+    }
+
+    /**
+     * Genera metadatos SEO (meta_title, meta_description, meta_keywords, slug)
+     * y opcionalmente Imagen OG (16:9) y Favicon específico (1:1) según el contenido real o explicación libre.
+     */
+    public function generateSeo(Request $request, GeminiService$gemini)
+    {
+        if (!$gemini->isEnabled()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'La Inteligencia Artificial está desactivada o falta configurar la API Key.',
+            ], 403);
+        }
+
+        @set_time_limit(180);
+
+        $validated =$request->validate([
+            'page_type'          => 'required|in:home,service,contact,about,pricing,catalog,landing,guide,legal,custom',
+            'page_title'         => 'nullable|string|max:255',
+            'page_slug'          => 'nullable|string|max:255',
+            'content_text'       => 'nullable|string|max:12000',
+            'free_description'   => 'nullable|string|max:2000',
+            'extra_notes'        => 'nullable|string|max:1000',
+            'og_style_note'      => 'nullable|string|max:500',
+            'favicon_style_note' => 'nullable|string|max:500',
+            'model'              => 'required|string',
+            'generate_meta'      => 'boolean',
+            'generate_og_image'  => 'boolean',
+            'generate_favicon'   => 'boolean',
+            'is_edit'            => 'boolean',
+        ]);
+
+        $genMeta    =$request->boolean('generate_meta');
+        $genOg      =$request->boolean('generate_og_image');
+        $genFavicon =$request->boolean('generate_favicon');
+
+        if (!$genMeta && !$genOg && !$genFavicon) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Selecciona al menos una opción (Metadatos SEO, Imagen OG o Favicon).',
+            ], 422);
+        }
+
+        $contentText = trim((string) ($validated['content_text'] ?? ''));
+        $freeDesc    = trim((string) ($validated['free_description'] ?? ''));
+        $pageTitle   = trim((string) ($validated['page_title'] ?? ''));
+
+        if ($contentText === '' && $freeDesc === '' &&$pageTitle === '') {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Escribe al menos el título de la página o una explicación libre para generar la configuración SEO.',
+            ], 422);
+        }
+
+        $settings = Setting::whereIn('key', ['site_name', 'site_description'])
+            ->pluck('value', 'key');
+        $siteName = trim((string) ($settings['site_name'] ?? config('app.name')));
+        $siteDesc = trim((string) ($settings['site_description'] ?? ''));
+        $colors   =$this->getThemeColors();
+
+        $typeGuides = [
+            'home'    => 'Página de Inicio (Home): posiciona la propuesta de valor global, marca principal, giro y ciudad/cobertura si aplica.',
+            'service' => 'Página de Servicio: enfoca título y descripción en el servicio concreto, beneficio principal y llamado a cotizar/agendar.',
+            'contact' => 'Página de Contacto: resalta atención rápida, canales (WhatsApp/llamada/correo), horarios o cobertura y facilidad para cotizar.',
+            'about'   => 'Página Nosotros / Corporativa: destaca trayectoria, confianza, diferenciadores, misión y respaldo de la marca.',
+            'pricing' => 'Página de Planes / Precios: comunica transparencia, paquetes disponibles, qué incluyen y llamado a comparar o cotizar.',
+            'catalog' => 'Vitrina / Catálogo: resalta variedad de productos/categorías y facilidad de pedido o cotización.',
+            'landing' => 'Landing Page de Campaña / Ads: alta relevancia comercial, beneficio inmediato, prueba social y CTA claro orientado a conversión.',
+            'guide'   => 'Página Guía / Informativa: resuelve la intención de búsqueda principal con claridad y autoridad.',
+            'legal'   => 'Página Legal (Aviso de Privacidad / Términos): título y descripción claros, sobrios y fieles a la marca (sin exageraciones comerciales).',
+            'custom'  => 'Página Personalizada: alinea metadatos y visuales con el objetivo principal descrito.',
+        ];
+        $pageTypeGuide =$typeGuides[$validated['page_type']] ?? $typeGuides['custom'];
+
+        $contextBlocks = [];
+        $contextBlocks[] = "MARCA / SITIO: {$siteName}" . ($siteDesc !== '' ? " — {$siteDesc}" : '');
+        $contextBlocks[] = "COLORES DE MARCA (para prompts visuales): brandDark={$colors['brandDark']}, brandLight={$colors['brandLight']}, brandBg={$colors['brandBg']}.";
+        $contextBlocks[] = "TIPO DE PÁGINA: {$pageTypeGuide}";
+        if ($pageTitle !== '') {$contextBlocks[] = "TÍTULO ACTUAL EN EDITOR: {$pageTitle}";
+        }
+        if (!empty($validated['page_slug'])) {$contextBlocks[] = "SLUG ACTUAL: {$validated['page_slug']}";
+        }
+        if ($contentText !== '') {$contextBlocks[] = "=== CONTENIDO REAL EXTRAÍDO DE LA PÁGINA ===\n{$contentText}";
+        }
+        if ($freeDesc !== '') {$contextBlocks[] = "=== EXPLICACIÓN LIBRE / CONTEXTO DEL USUARIO ===\n{$freeDesc}";
+        }
+        if (!empty($validated['extra_notes'])) {$contextBlocks[] = "=== NOTAS ADICIONALES (CIUDAD, AUDIENCIA, TONO, CTA) ===\n{$validated['extra_notes']}";
+        }
+
+        try {
+            $result     = [];$properties = [];
+            $required   = [];$tasks      = [];
+
+            if ($genMeta) {$tasks[] = <<<EOT
+METADATOS SEO (en español, fieles al contenido real, sin inventar precios ni métricas que no estén en el texto):
+- `meta_title`: 50 a 60 caracteres, incluye la palabra clave principal al inicio y el nombre de la marca ({$siteName}) si cabe con naturalidad.
+- `meta_description`: 135 a 155 caracteres, persuasiva, con propuesta de valor y un llamado a la acción claro.
+- `meta_keywords`: 5 a 8 frases clave relevantes separadas por coma, en minúsculas y sin repetir en exceso.
+- `slug`: URL amigable en minúsculas con guiones, corta y descriptiva (sin acentos ni caracteres especiales).
+EOT;
+                $properties['meta_title']       = ['type' => 'STRING'];$properties['meta_description'] = ['type' => 'STRING'];
+                $properties['meta_keywords']    = ['type' => 'STRING'];$properties['slug']             = ['type' => 'STRING'];
+                array_push($required, 'meta_title', 'meta_description', 'meta_keywords', 'slug');
+            }
+
+            if ($genOg) {
+                $ogExtra = !empty($validated['og_style_note']) ? " Indicación visual del usuario: {$validated['og_style_note']}" : '';
+                $tasks[] = "- `og_image_prompt`: escribe en INGLÉS un prompt fotográfico o editorial detallado (formato horizontal 16:9 / 1200x630 para compartir en WhatsApp, Facebook y LinkedIn) usando la paleta ({$colors['brandDark']} y {$colors['brandLight']}), composición limpia y SIN texto incrustado ni logotipos inventados.{$ogExtra}";
+                $properties['og_image_prompt'] = ['type' => 'STRING'];$required[] = 'og_image_prompt';
+            }
+
+            if ($genFavicon) {
+                $favExtra = !empty($validated['favicon_style_note']) ? " Indicación visual del usuario: {$validated['favicon_style_note']}" : '';
+                $tasks[] = "- `favicon_prompt`: escribe en INGLÉS un prompt para un ícono/emblema minimalista cuadrado (1:1), de alto contraste, reconocible a 32x32 px, estilo vector plano moderno con colores ({$colors['brandDark']} y {$colors['brandLight']}) sobre fondo sólido limpio y SIN palabras ni texto pequeño.{$favExtra}";
+                $properties['favicon_prompt'] = ['type' => 'STRING'];$required[] = 'favicon_prompt';
+            }
+
+            $prompt = "Actúa como un Especialista Senior en SEO Técnico y Director de Arte Digital.\n"
+                . "Genera únicamente el objeto JSON solicitado con base en la información de la página.\n\n"
+                . implode("\n\n", $contextBlocks)
+                . "\n\n=== TAREAS SOLICITADAS ===\n"
+                . implode("\n", $tasks);
+
+            $schema = [
+                'type'       => 'OBJECT',
+                'properties' => $properties,
+                'required'   => array_values(array_unique($required)),
+            ];
+
+            $aiData =$gemini->generate($prompt, 'pages_seo',$validated['model'], $schema);$result = array_merge($result,$aiData);
+
+            $topicLabel = $pageTitle !== '' ?$pageTitle : ($siteName !== '' ?$siteName : 'pagina');
+
+            // Imagen OG opcional (16:9)
+            if ($genOg && !empty($result['og_image_prompt'])) {
+                try {
+                    $result['og_image_url'] =$gemini->generateImage(
+                        $result['og_image_prompt'],$topicLabel . '-og',
+                        'pages_seo_og',
+                        '16:9'
+                    );
+                } catch (AiInsufficientBalanceException $imgBalEx) {
+                    if (!$genMeta && !$genFavicon) {
+                        throw $imgBalEx;
+                    }
+                    $result['og_image_warning'] =$imgBalEx->getMessage();
+                } catch (Exception $imgEx) {
+                    $result['og_image_warning'] = 'No se pudo generar la Imagen OG: ' .$imgEx->getMessage();
+                }
+            }
+
+            // Favicon específico opcional (1:1)
+            if ($genFavicon && !empty($result['favicon_prompt'])) {
+                try {
+                    $result['favicon_url'] =$gemini->generateImage(
+                        $result['favicon_prompt'],$topicLabel . '-favicon',
+                        'pages_seo_favicon',
+                        '1:1'
+                    );
+                } catch (AiInsufficientBalanceException $favBalEx) {
+                    if (!$genMeta && empty($result['og_image_url'])) {
+                        throw $favBalEx;
+                    }
+                    $result['favicon_warning'] =$favBalEx->getMessage();
+                } catch (Exception $favEx) {
+                    $result['favicon_warning'] = 'No se pudo generar el Favicon: ' .$favEx->getMessage();
+                }
+            }
+
+            return response()->json([
+                'status' => 'success',
+                'data'   => $result,
+            ]);
+
+        } catch (AiInsufficientBalanceException $e) {
+            return response()->json([
+                'status'       => 'error',
+                'wallet_empty' => true,
+                'wallet_url'   => route('admin.ai-wallet.index'),
+                'message'      => $e->getMessage(),
+            ], 402);
+
+        } catch (Exception $e) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $e->getMessage(),
+            ], 500);
+        }
     }
 }

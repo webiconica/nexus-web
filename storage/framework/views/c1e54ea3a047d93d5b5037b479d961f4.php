@@ -1,26 +1,325 @@
 <?php
     $aiEnabled = (\App\Models\Setting::where('key', 'ai_enabled')->value('value') ?? '0') === '1';
-    $aiModels = \App\Services\GeminiService::availableModels();
+    $aiModels = class_exists(\App\Services\GeminiService::class)
+        ? \App\Services\GeminiService::availableModels()
+        : [];
     $defaultModel = \App\Models\Setting::where('key', 'ai_default_model')->value('value') ?? 'gemini-2.5-flash';
 ?>
 
-<?php if(!$aiEnabled): ?>
+<?php if(! $aiEnabled): ?>
     <!-- =========================================================================
-         MODO CLÁSICO (CUANDO LA IA ESTÁ APAGADA EN CONFIGURACIÓN)
+         MODO CLÁSICO (IA APAGADA): CODEMIRROR + SECCIONES, DUPLICAR, DESHACER Y PROMPTS
          ========================================================================= -->
-    <div x-data="codeEditor()" @format-code-page.window="format()" class="border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-        <textarea x-ref="textarea" name="content" id="content" class="hidden"></textarea>
-        <script type="application/json" x-ref="initialData">
-            <?php echo json_encode($initialContent ?? ''); ?>
+    <div x-data="classicModuleAssistant()"
+         @module-html-replaced.window="replaceSection($event.detail)"
+         class="space-y-3">
 
-        </script>
+        <div class="flex flex-wrap justify-between items-center gap-2">
+            <div class="inline-flex bg-gray-100 p-1 rounded-xl border border-gray-200">
+                <button type="button" @click="mode = 'code'"
+                        :class="mode === 'code' ? 'bg-white text-brandDark shadow-sm' : 'text-gray-500 hover:text-gray-800'"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-code"></i> Código HTML (CodeMirror)
+                </button>
+                <button type="button" @click="openSectionsView()"
+                        :class="mode === 'sections' ? 'bg-white text-brandDark shadow-sm' : 'text-gray-500 hover:text-gray-800'"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-layer-group"></i> Secciones / Prompt de Ajuste
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" @click="$dispatch('open-prompt-builder', { pageType: 'single_module' })"
+                        class="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-indigo-200"
+                        title="Generar prompt para crear un módulo nuevo">
+                    <i class="fa-solid fa-plus-circle text-indigo-600"></i> Prompt Módulo Nuevo
+                </button>
+                <button type="button" @click="previewAllClassic()"
+                        class="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-emerald-200">
+                    <i class="fa-solid fa-eye text-emerald-600"></i> Vista Previa
+                </button>
+
+                <button type="button" @click="$dispatch('open-module-prompt', { html: '' })"
+                        class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-amber-200">
+                    <i class="fa-solid fa-wand-magic-sparkles text-amber-600"></i> Ajustar fragmento suelto
+                </button>
+                <button type="button" x-show="mode === 'code'" @click="$dispatch('format-code-page')"
+                        class="inline-flex items-center gap-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold py-1.5 px-3 rounded-lg transition shadow-sm border border-purple-200">
+                    <i class="fa-solid fa-indent"></i> Ordenar Código
+                </button>
+            </div>
+        </div>
+
+        <div x-show="toastMsg" style="display: none;"
+             class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <i class="fa-solid fa-circle-check"></i>
+            <span x-text="toastMsg"></span>
+        </div>
+
+        <!-- Vista A: CodeMirror Clásico -->
+        <div x-show="mode === 'code'"
+             x-data="codeEditor()"
+             @format-code-page.window="format()"
+             class="border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+            <textarea x-ref="textarea" name="content" id="content" class="hidden"></textarea>
+            <script type="application/json" x-ref="initialData">
+                <?php echo json_encode($initialContent ?? ''); ?>
+
+            </script>
+        </div>
+
+        <!-- Vista B: Secciones detectadas automáticamente (0 IA interna) -->
+        <div x-show="mode === 'sections'" style="display: none;"
+             class="bg-gray-50 border border-gray-200 rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs text-gray-600">
+                    Cada etiqueta <code class="font-mono text-brandDark font-semibold"><section></code> detectada aparece aquí para duplicarla, ajustar con prompt externo o deshacer cambios.
+                </p>
+                <div class="flex items-center gap-3 shrink-0">
+                    <button type="button" x-show="globalHistory.length > 0" @click="undoLastGlobal()"
+                            class="text-xs font-bold text-slate-700 hover:text-brandDark transition">
+                        <i class="fa-solid fa-rotate-left mr-1"></i> Deshacer (<span x-text="globalHistory.length"></span>)
+                    </button>
+                    <button type="button" @click="refreshSections()"
+                            class="text-xs font-bold text-brandDark hover:text-brandLight transition">
+                        <i class="fa-solid fa-rotate mr-1"></i> Volver a leer HTML
+                    </button>
+                </div>
+            </div>
+
+            <div x-show="sections.length === 0"
+                 class="text-center py-8 px-4 text-xs text-gray-500 bg-white rounded-xl border border-dashed border-gray-300">
+                No se detectaron bloques <code class="font-mono"><section>...</section></code> todavía. Pega tu código en CodeMirror o usa <strong>Ajustar fragmento suelto</strong>.
+            </div>
+
+            <div class="space-y-2" x-show="sections.length > 0">
+                <template x-for="(sec, idx) in sections" :key="sec.start + '_' + idx">
+                    <div class="bg-white border border-gray-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 hover:border-brandLight transition shadow-sm">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-7 h-7 rounded-lg bg-brandDark text-white text-xs font-black flex items-center justify-center shrink-0"
+                                  x-text="idx + 1"></span>
+                            <div class="min-w-0">
+                                <strong class="block text-sm text-gray-900 truncate" x-text="sec.title"></strong>
+                                <span class="text-[11px] text-gray-500"
+                                      x-text="sec.imgCount + ' imágenes · ' + sec.videoCount + ' videos · ' + sec.html.length.toLocaleString('es-MX') + ' caracteres'"></span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <button type="button" @click="duplicateSection(idx)"
+                                    class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition flex items-center gap-1"
+                                    title="Duplicar esta sección debajo para comparar dos versiones">
+                                <i class="fa-regular fa-clone"></i> Duplicar
+                            </button>
+                            <button type="button" @click="previewClassicSection(idx)"
+                                    class="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition flex items-center gap-1"
+                                    title="Renderizar solo esta sección">
+                                <i class="fa-solid fa-eye"></i> Ver
+                            </button>
+                            <button type="button"
+                                    @click="$dispatch('open-module-prompt', { sourceKey: 'classic', index: idx, title: sec.title, html: sec.html })"
+                                    class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-pen"></i> Prompt de Ajuste
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
     </div>
+
+    <?php if (! $__env->hasRenderedOnce('b2c37d8e-65d7-478a-b15d-d8ae422fd1e8')): $__env->markAsRenderedOnce('b2c37d8e-65d7-478a-b15d-d8ae422fd1e8'); ?>
+    
+    <script>
+    function classicModuleAssistant() {
+        return {
+            mode: 'code',
+            sections: [],
+            globalHistory: [],
+            toastMsg: '',
+
+            getEditorEl() {
+                const ta = document.getElementById('content') || document.querySelector('textarea[name="content"]');
+                if (!ta) return { ta: null, cm: null };
+                const cmWrapper = ta.parentElement ? ta.parentElement.querySelector('.CodeMirror') : null;
+                const cm = cmWrapper && cmWrapper.CodeMirror ? cmWrapper.CodeMirror : null;
+                return { ta, cm };
+            },
+
+            previewClassicSection(idx) {
+              const list = this.sections.map((s, i) => ({
+                  title: s.title || `Sección #${i + 1}`,
+                  html: s.html || ''
+              }));
+              window.dispatchEvent(new CustomEvent('open-module-preview', {
+                  detail: { scope: 'single', index: idx, items: list }
+              }));
+          },
+
+          previewAllClassic() {
+              const raw = this.readFullHtml();
+              const parsed = this.parseSections(raw);
+              const list = parsed.map((s, i) => ({
+                  title: s.title || `Sección #${i + 1}`,
+                  html: s.html || ''
+              }));
+              window.dispatchEvent(new CustomEvent('open-module-preview', {
+                  detail: { scope: 'all', index: 0, items: list, rawHtml: raw }
+              }));
+          },
+
+            readFullHtml() {
+                const { ta, cm } = this.getEditorEl();
+                if (cm && typeof cm.getValue === 'function') return cm.getValue();
+                return ta ? ta.value : '';
+            },
+
+            writeFullHtml(html) {
+                const { ta, cm } = this.getEditorEl();
+                if (cm && typeof cm.setValue === 'function') cm.setValue(html);
+                if (ta) {
+                    ta.value = html;
+                    ta.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            },
+
+            flashToast(msg) {
+                this.toastMsg = msg;
+                setTimeout(() => { this.toastMsg = ''; }, 5000);
+            },
+
+            pushHistory(html, label) {
+                this.globalHistory.unshift({ html, label });
+                if (this.globalHistory.length > 10) this.globalHistory.pop();
+            },
+
+            undoLastGlobal() {
+                if (this.globalHistory.length === 0) return;
+                const prev = this.globalHistory.shift();
+                this.writeFullHtml(prev.html);
+                this.refreshSections();
+                this.flashToast(`Se restauró el estado anterior (${prev.label}).`);
+            },
+
+            openSectionsView() {
+                this.refreshSections();
+                this.mode = 'sections';
+            },
+
+            refreshSections() {
+                this.sections = this.parseSections(this.readFullHtml());
+            },
+
+            parseSections(html) {
+                if (!html) return [];
+                const results = [];
+                const tokenRx = /<!--[\s\S]*?-->|<section\b[^>]*>|<\/section\s*>/gi;
+                let depth = 0;
+                let start = -1;
+                let startComment = null;
+                let m;
+
+                while ((m = tokenRx.exec(html)) !== null) {
+                    const tok = m[0];
+                    if (tok.startsWith('<!--')) {
+                        if (depth === 0 && /^<!--\s*\[MODULO:/i.test(tok)) {
+                            startComment = { pos: m.index, text: tok };
+                        } else if (depth === 0 && /^<!--\s*\[\/MODULO\]/i.test(tok) && results.length > 0) {
+                            const last = results[results.length - 1];
+                            last.end = m.index + tok.length;
+                            last.html = html.slice(last.start, last.end);
+                        }
+                        continue;
+                    }
+                    if (/^<section\b/i.test(tok)) {
+                        if (depth === 0) start = startComment ? startComment.pos : m.index;
+                        depth++;
+                    } else if (/^<\/section/i.test(tok) && depth > 0) {
+                        depth--;
+                        if (depth === 0 && start !== -1) {
+                            const end = m.index + tok.length;
+                            const frag = html.slice(start, end);
+                            results.push(this.describeSection(frag, start, end, results.length));
+                            start = -1;
+                            startComment = null;
+                        }
+                    }
+                }
+                return results;
+            },
+
+            describeSection(frag, start, end, idx) {
+                let title = '';
+                const jsonMod = frag.match(/<!--\s*\[MODULO:\s*(\{.*?\})\s*\]\s*-->/i);
+                if (jsonMod) {
+                    try {
+                        const meta = JSON.parse(jsonMod[1]);
+                        if (meta.title) title = String(meta.title).trim();
+                    } catch (e) {}
+                }
+                if (!title) {
+                    const pipeMod = frag.match(/<!--\s*\[MODULO:\s*[^|\]]*\|\s*([^\]]+)\]/i);
+                    if (pipeMod) title = pipeMod[1].trim();
+                }
+
+                const doc = new DOMParser().parseFromString(frag, 'text/html');
+                if (!title) {
+                    const heading = doc.querySelector('h1, h2, h3');
+                    if (heading && heading.textContent.trim()) {
+                        title = heading.textContent.replace(/\s+/g, ' ').trim().slice(0, 50);
+                    } else {
+                        const secId = doc.querySelector('section')?.getAttribute('id');
+                        title = secId ? ('#' + secId) : ('Sección #' + (idx + 1));
+                    }
+                }
+                return {
+                    start,
+                    end,
+                    title,
+                    html: frag,
+                    imgCount: doc.querySelectorAll('img').length,
+                    videoCount: doc.querySelectorAll('iframe, video').length
+                };
+            },
+
+            duplicateSection(idx) {
+                const currentHtml = this.readFullHtml();
+                const freshSections = this.parseSections(currentHtml);
+                const target = freshSections[idx];
+                if (!target) return;
+
+                this.pushHistory(currentHtml, `antes de duplicar #${idx + 1}`);
+                const updated = currentHtml.slice(0, target.end) + '\n\n' + target.html + currentHtml.slice(target.end);
+                this.writeFullHtml(updated);
+                this.refreshSections();
+                this.flashToast(`Sección #${idx + 1} duplicada en #${idx + 2} para comparar diseños.`);
+            },
+
+            replaceSection(detail) {
+                if (!detail || detail.sourceKey !== 'classic' || typeof detail.index !== 'number') return;
+                const currentHtml = this.readFullHtml();
+                const freshSections = this.parseSections(currentHtml);
+                const target = freshSections[detail.index];
+                if (!target) return;
+
+                this.pushHistory(currentHtml, `antes de ajustar #${detail.index + 1}`);
+                const updated = currentHtml.slice(0, target.start) + detail.html + currentHtml.slice(target.end);
+                this.writeFullHtml(updated);
+                this.sections = this.parseSections(updated);
+                this.flashToast(`Sección #${detail.index + 1} actualizada (puedes usar Deshacer si prefieres volver). Recuerda guardar la página.`);
+            }
+        };
+    }
+    </script>
+    
+    <?php endif; ?>
 <?php else: ?>
     <!-- =========================================================================
-         MODO MODULAR CON IA + MÓDULOS GENÉRICOS + MÓDULO ABIERTO + NOTAS EXTRA
+         MODO MODULAR CON IA + AJUSTE REFORZADO + HISTORIAL + DUPLICADOR + PROMPTS
          ========================================================================= -->
     <div x-data="modularPageBuilder('<?php echo e($defaultModel); ?>')"
          @ai-full-page-generated.window="loadFullHtmlFromEvent($event.detail.html)"
+         @module-html-replaced.window="applyExternalModuleHtml($event.detail)"
          @format-code-page.window="formatRawEditor()"
          class="space-y-4">
 
@@ -29,9 +328,9 @@
 
         </script>
 
-        <!-- BARRA SUPERIOR DE CONTROL DEL EDITOR -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 text-white p-4 rounded-2xl shadow-md">
-            <div class="flex items-center gap-2 bg-slate-800 p-1 rounded-xl">
+        <!-- BARRA SUPERIOR DE CONTROL -->
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-slate-900 text-white p-4 rounded-2xl shadow-md">
+            <div class="flex flex-wrap items-center gap-2 bg-slate-800 p-1 rounded-xl w-fit">
                 <button type="button"
                         @click="switchMode('modular')"
                         :class="viewMode === 'modular' ? 'bg-indigo-600 text-white shadow' : 'text-gray-300 hover:text-white'"
@@ -48,42 +347,86 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <button type="button" @click="openFreeModuleModal()"
-                        class="bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/40 text-xs font-bold py-2.5 px-3.5 rounded-xl transition flex items-center gap-1.5">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i> + Módulo Libre (Explicación Abierta)
+                <template x-if="viewMode === 'raw'">
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="openMediaPicker('raw_insert')"
+                                class="bg-slate-800 hover:bg-slate-700 text-gray-200 text-xs font-bold py-2 px-3 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-images text-indigo-400"></i> Biblioteca
+                        </button>
+                        <button type="button" @click="formatRawEditor()"
+                                class="bg-slate-800 hover:bg-slate-700 text-gray-200 text-xs font-bold py-2 px-3 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-indent text-purple-400"></i> Ordenar HTML
+                        </button>
+                    </div>
+                </template>
+
+                <button type="button" @click="$dispatch('open-prompt-builder', { pageType: 'single_module' })"
+                        class="bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-100 border border-indigo-400/40 text-xs font-bold py-2 px-3 rounded-xl transition flex items-center gap-1.5"
+                        title="Abrir el generador de prompt adaptado para crear un módulo nuevo">
+                    <i class="fa-solid fa-terminal text-indigo-300"></i> Prompt Módulo
                 </button>
+
+                <button type="button" @click="previewAllModules()"
+                        :disabled="modules.length === 0"
+                        class="bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 text-emerald-100 border border-emerald-400/40 text-xs font-bold py-2 px-3 rounded-xl transition flex items-center gap-1.5"
+                        title="Renderizar todos los módulos en orden">
+                    <i class="fa-solid fa-eye text-emerald-300"></i> Vista Previa
+                </button>
+
+                <button type="button" @click="$dispatch('open-module-prompt', { html: '' })"
+                        class="bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/30 text-xs font-bold py-2 px-3 rounded-xl transition flex items-center gap-1.5"
+                        title="Generar prompt de ajuste pegando cualquier fragmento HTML suelto">
+                    <i class="fa-solid fa-file-pen"></i> Ajustar suelto
+                </button>
+
+                <button type="button" @click="openFreeModal()"
+                        class="bg-slate-800 hover:bg-slate-700 text-indigo-200 border border-indigo-400/30 text-xs font-bold py-2 px-3.5 rounded-xl transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-sparkles text-indigo-300"></i> + Módulo Libre
+                </button>
+
                 <button type="button" @click="openAddModal(null)"
-                        class="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white text-xs font-black py-2.5 px-4 rounded-xl shadow-lg transition flex items-center gap-2">
+                        class="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white text-xs font-black py-2 px-4 rounded-xl shadow-lg transition flex items-center gap-2">
                     <i class="fa-solid fa-plus-circle"></i> + Agregar Módulo Guiado
                 </button>
             </div>
         </div>
 
+        <!-- Notificación temporal -->
+        <div x-show="toastMsg" style="display: none;"
+             class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <i class="fa-solid fa-circle-check"></i>
+            <span x-text="toastMsg"></span>
+        </div>
+
         <!-- =====================================================================
-             VISTA 1: LISTA DE MÓDULOS DE LA PÁGINA
+             VISTA 1: LISTA DE MÓDULOS
              ===================================================================== -->
         <div x-show="viewMode === 'modular'" class="space-y-3">
 
             <!-- Estado vacío -->
             <template x-if="modules.length === 0">
-                <div class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 rounded-3xl p-8 sm:p-10 text-center space-y-4">
+                <div class="border-2 border-dashed border-indigo-200 bg-indigo-50/40 rounded-3xl p-10 text-center space-y-4">
                     <div class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto text-2xl shadow-sm">
                         <i class="fa-solid fa-layer-group"></i>
                     </div>
                     <div class="max-w-md mx-auto">
                         <h4 class="text-base font-black text-gray-900">Tu página aún no tiene módulos</h4>
                         <p class="text-xs text-gray-500 mt-1">
-                            Agrega un bloque guiado (Hero, Tarjetas Genéricas, Precios, Informativo) o usa el <strong>Módulo Libre</strong> explicándole a la IA lo que quieres.
+                            Agrega tu primer bloque con IA, genera un <strong>Prompt Módulo</strong> para IA externa o pega código en <em>Código HTML Completo</em>.
                         </p>
                     </div>
                     <div class="flex flex-wrap justify-center gap-3 pt-2">
                         <button type="button" @click="openAddModal(null)"
                                 class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-2">
-                            <i class="fa-solid fa-cubes"></i> Agregar Módulo Guiado
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Agregar Primer Módulo Guiado
                         </button>
-                        <button type="button" @click="openFreeModuleModal()"
-                                class="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-2">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i> Crear Módulo Abierto (Explicación Libre)
+                        <button type="button" @click="$dispatch('open-prompt-builder', { pageType: 'single_module' })"
+                                class="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold rounded-xl transition flex items-center gap-2">
+                            <i class="fa-solid fa-terminal"></i> Prompt Módulo Nuevo
+                        </button>
+                        <button type="button" @click="openFreeModal()"
+                                class="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-2">
+                            <i class="fa-solid fa-sparkles"></i> Módulo Libre
                         </button>
                         <button type="button" @click="addEmptyManualBlock()"
                                 class="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 text-xs font-bold rounded-xl transition flex items-center gap-2">
@@ -93,16 +436,16 @@
                 </div>
             </template>
 
-            <!-- Tarjetas de Módulos Existentes -->
+            <!-- Tarjetas de Módulos -->
             <template x-for="(mod, idx) in modules" :key="mod.id">
                 <div class="bg-white rounded-2xl border border-gray-200 shadow-sm hover:border-indigo-300 transition overflow-hidden">
                     <div class="px-4 sm:px-5 py-3.5 bg-gray-50/80 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
                             <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center shadow-sm shrink-0"
                                   x-text="idx + 1"></span>
-                            <div class="flex flex-wrap items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2 min-w-0">
                                 <input type="text" x-model="mod.title" @input="syncModulesToRaw()"
-                                       class="text-sm font-black text-gray-900 bg-transparent border-0 border-b border-transparent hover:border-gray-300 focus:border-indigo-500 focus:ring-0 p-0">
+                                       class="text-sm font-black text-gray-900 bg-transparent border-0 border-b border-transparent hover:border-gray-300 focus:border-indigo-500 focus:ring-0 p-0 max-w-[220px] sm:max-w-xs">
                                 <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800"
                                       x-text="getVariantLabel(mod.variant)"></span>
                                 <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md"
@@ -124,13 +467,42 @@
                                 <i class="fa-solid fa-arrow-down"></i>
                             </button>
 
+                            <button type="button" @click="duplicateModule(idx)"
+                                    title="Duplicar módulo debajo para comparar dos diseños"
+                                    class="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-sky-50 hover:bg-sky-100 text-sky-800 border-sky-200 transition flex items-center gap-1">
+                                <i class="fa-regular fa-clone"></i> Duplicar
+                            </button>
+
+                            <button type="button" @click="previewSingleModule(idx)"
+                                    title="Renderizar solo este bloque"
+                                    class="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-teal-50 hover:bg-teal-100 text-teal-800 border-teal-200 transition flex items-center gap-1">
+                                <i class="fa-solid fa-eye"></i> Ver
+                            </button>
+
+                            <button type="button" x-show="(mod.history || []).length > 0"
+                                    @click="mod.showHistory = !mod.showHistory"
+                                    class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1"
+                                    :class="mod.showHistory ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'"
+                                    title="Ver y restaurar versiones anteriores de este módulo">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                                <span>Historial (<span x-text="(mod.history || []).length"></span>)</span>
+                            </button>
+
                             <button type="button" @click="toggleVisualInspector(idx)"
                                     class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1"
-                                    :class="mod.showVisuals ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'">
+                                    :class="mod.showVisuals ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'"
+                                    title="Cambiar íconos o imágenes sin gastar tokens">
                                 <i class="fa-solid fa-icons"></i> Íconos / Fotos
                             </button>
 
-                            <button type="button" @click="mod.showRefine = !mod.showRefine"
+                            <button type="button"
+                                    @click="$dispatch('open-module-prompt', { sourceKey: 'modular', index: idx, title: mod.title, html: mod.html })"
+                                    class="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200 transition flex items-center gap-1"
+                                    title="Generar prompt de ajuste para usar en una IA externa (sin gastar saldo interno)">
+                                <i class="fa-solid fa-file-pen"></i> Prompt de Ajuste
+                            </button>
+
+                            <button type="button" @click="toggleRefinePanel(idx)"
                                     class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1"
                                     :class="mod.showRefine ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100'">
                                 <i class="fa-solid fa-wand-magic-sparkles"></i> Ajustar con IA
@@ -143,9 +515,9 @@
                             </button>
 
                             <button type="button" @click="openAddModal(idx)"
-                                    title="Crear otra propuesta desde cero para este bloque"
+                                    title="Reemplazar por otro diseño desde cero"
                                     class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 transition flex items-center gap-1">
-                                <i class="fa-solid fa-rotate"></i> Reemplazar
+                                <i class="fa-solid fa-rotate"></i> Nuevo Diseño
                             </button>
 
                             <button type="button" @click="removeModule(idx)"
@@ -156,21 +528,63 @@
                         </div>
                     </div>
 
-                    <!-- PANEL A: CAMBIADOR VISUAL RÁPIDO DE ÍCONOS Y FOTOS (0 TOKENS) -->
+                    <!-- PANEL H: HISTORIAL DE VERSIONES / DESHACER -->
+                    <div x-show="mod.showHistory && (mod.history || []).length > 0" style="display: none;"
+                         class="p-4 bg-slate-100 border-b border-slate-200 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h5 class="text-xs font-black uppercase text-slate-900">
+                                    <i class="fa-solid fa-clock-rotate-left text-slate-600 mr-1"></i> Versiones anteriores de este módulo (sesión actual)
+                                </h5>
+                                <p class="text-[11px] text-slate-600">
+                                    Puedes <strong>Restaurar</strong> una versión previa o <strong>Duplicarla aparte</strong> para comparar ambos diseños antes de guardar la página.
+                                </p>
+                            </div>
+                            <button type="button" @click="mod.showHistory = false" class="text-xs font-bold text-slate-500 hover:text-slate-900">Cerrar</button>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <template x-for="(snap, hIdx) in (mod.history || [])" :key="snap.uid">
+                                <div class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div class="min-w-0">
+                                        <span class="font-bold text-slate-900" x-text="snap.label"></span>
+                                        <span class="text-[11px] text-slate-500 ml-2" x-text="snap.at + ' · ' + snap.html.length.toLocaleString('es-MX') + ' car.'"></span>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <button type="button" @click="duplicateHistoryVersion(idx, hIdx)"
+                                                class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold text-[11px] transition">
+                                            <i class="fa-regular fa-clone mr-1"></i> Duplicar para comparar
+                                        </button>
+                                        <button type="button" @click="restoreModuleVersion(idx, hIdx)"
+                                                class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-indigo-600 text-white font-bold text-[11px] transition">
+                                            <i class="fa-solid fa-rotate-left mr-1"></i> Restaurar
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- PANEL A: CAMBIADOR RÁPIDO DE ÍCONOS Y FOTOS (0 TOKENS) -->
                     <div x-show="mod.showVisuals" style="display: none;" class="p-4 bg-emerald-50/60 border-b border-emerald-100 space-y-3">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h5 class="text-xs font-black uppercase text-emerald-950">
-                                    <i class="fa-solid fa-bolt text-amber-500 mr-1"></i> Cambiador Instantáneo de Íconos e Imágenes (Sin gastar saldo IA)
+                                    <i class="fa-solid fa-bolt text-amber-500 mr-1"></i> Cambiador Instantáneo de Íconos e Imágenes (0 saldo IA)
                                 </h5>
                                 <p class="text-[11px] text-emerald-800">
-                                    Haz clic en cualquier ícono detectado en este módulo para cambiarlo por otro ícono o reemplazarlo por una foto de tu Biblioteca.
+                                    Cambia cualquier ícono FontAwesome detectado por otro ícono o por una foto de tu Biblioteca.
                                 </p>
                             </div>
                             <button type="button" @click="mod.showVisuals = false" class="text-xs font-bold text-gray-500 hover:text-gray-800">Cerrar</button>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
+                        <div x-show="extractIconsFromModule(mod.html).length === 0"
+                             class="text-xs text-emerald-800/80 bg-white p-3 rounded-xl border border-emerald-200">
+                            No se detectaron etiquetas <code class="font-mono"><i class="fa-..."></i></code> en este módulo. Si deseas reemplazar imágenes o eliminar elementos, usa <strong>Prompt de Ajuste</strong> o <strong>Ajustar con IA</strong>.
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5" x-show="extractIconsFromModule(mod.html).length > 0">
                             <template x-for="(ic, icIdx) in extractIconsFromModule(mod.html)" :key="icIdx">
                                 <div class="bg-white p-3 rounded-xl border border-emerald-200 shadow-sm flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-2.5 min-w-0">
@@ -178,7 +592,7 @@
                                             <i :class="ic.fullClass"></i>
                                         </span>
                                         <div class="truncate">
-                                            <span class="block text-[11px] font-black text-gray-800" x-text="'Ícono #' + (icIdx + 1)"></span>
+                                            <span class="block text-[11px] font-black text-gray-800" x-text="'Elemento #' + (icIdx + 1)"></span>
                                             <span class="block text-[10px] font-mono text-gray-400 truncate" x-text="ic.shortName"></span>
                                         </div>
                                     </div>
@@ -197,46 +611,157 @@
                         </div>
                     </div>
 
-                    <!-- PANEL B: AJUSTAR DISEÑO ACTUAL CON IA (MANTIENE PROPUESTA) -->
-                    <div x-show="mod.showRefine" style="display: none;" class="p-4 bg-purple-50/70 border-b border-purple-100 space-y-3">
+                    <!-- PANEL B: AJUSTAR DISEÑO ACTUAL CON IA INTERNA (REFORZADO CON REGLAS, IMÁGENES Y RESPALDO) -->
+                    <div x-show="mod.showRefine" style="display: none;" class="p-4 sm:p-5 bg-purple-50/80 border-b border-purple-200 space-y-3.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <h5 class="text-xs font-black uppercase text-purple-950">
-                                    <i class="fa-solid fa-wand-magic-sparkles text-purple-600 mr-1"></i> Ajustar este bloque conservando su diseño actual
+                                <h5 class="text-xs font-black uppercase text-purple-950 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-wand-magic-sparkles text-purple-600"></i>
+                                    Ajuste Quirúrgico con IA Interna (con respaldo automático)
                                 </h5>
                                 <p class="text-[11px] text-purple-800">
-                                    Pídele a la IA cualquier cambio puntual sobre este módulo (ej. <em>"Cambia el ícono del primer servicio por fa-dog, agrega una 5ta tarjeta o haz que los botones abran WhatsApp"</em>).
+                                    Antes de aplicar el cambio se guarda automáticamente la versión actual en <strong>Historial</strong> para que puedas volver atrás en 1 clic.
                                 </p>
                             </div>
-                            <button type="button" @click="openMediaPicker('refine', idx)"
-                                    class="px-2.5 py-1 bg-white border border-purple-200 rounded-lg text-[11px] font-bold text-purple-700 hover:bg-purple-100">
-                                <i class="fa-solid fa-images mr-1"></i> Adjuntar Fotos (<span x-text="(mod.refineImages || []).length"></span>)
-                            </button>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" @click="openMediaPicker('refine', idx)"
+                                        class="px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] font-bold text-purple-700 hover:bg-purple-100">
+                                    <i class="fa-solid fa-images mr-1"></i> Adjuntar Fotos (<span x-text="(mod.refineImages || []).length"></span>)
+                                </button>
+                                <button type="button"
+                                        @click="$dispatch('open-module-prompt', { sourceKey: 'modular', index: idx, title: mod.title, html: mod.html })"
+                                        class="px-2.5 py-1.5 bg-amber-100 border border-amber-300 rounded-lg text-[11px] font-bold text-amber-900 hover:bg-amber-200">
+                                    Usar Prompt externo
+                                </button>
+                            </div>
                         </div>
 
-                        <!-- Miniaturas de fotos adjuntas al ajuste -->
-                        <template x-if="mod.refineImages && mod.refineImages.length > 0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <template x-for="(rUrl, rIdx) in mod.refineImages" :key="rUrl">
-                                    <div class="relative w-12 h-12 rounded-xl overflow-hidden border border-purple-300 bg-white shadow-sm group">
-                                        <img :src="rUrl" alt="Foto adjunta" class="w-full h-full object-cover">
-                                        <button type="button"
-                                                @click="mod.refineImages.splice(rIdx, 1)"
-                                                title="Quitar foto"
-                                                class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] flex items-center justify-center opacity-90 hover:opacity-100">
-                                            <i class="fa-solid fa-xmark"></i>
-                                        </button>
+                        <!-- Tipo de módulo + Chips rápidos -->
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
+                            <div class="md:col-span-4">
+                                <input type="text" x-model="mod.refineLabel"
+                                       placeholder="Tipo (ej. Tabla de precios, Galería...)"
+                                       class="w-full rounded-xl border-purple-200 bg-white text-xs py-2 px-3 focus:border-purple-600 focus:ring-purple-600">
+                            </div>
+                            <div class="md:col-span-8 flex flex-wrap gap-1.5">
+                                <button type="button" @click="appendRefineChip(idx, 'Cambia únicamente estos textos/precios manteniendo intacto lo demás: ')"
+                                        class="px-2 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold transition">+ Textos / Precios</button>
+                                <button type="button" @click="appendRefineChip(idx, 'Agrega una tarjeta/plan adicional copiando las clases exactas de las existentes: ')"
+                                        class="px-2 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold transition">+ Tarjeta / Plan</button>
+                                <button type="button" @click="appendRefineChip(idx, 'Elimina el elemento indicado y reajusta grid-cols para evitar huecos: ')"
+                                        class="px-2 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold transition">- Quitar elemento</button>
+                                <button type="button" @click="appendRefineChip(idx, 'Mejora el contraste de textos y botones sobre el fondo actual: ')"
+                                        class="px-2 py-1 rounded-lg bg-white hover:bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold transition">+ Contraste</button>
+                                <button type="button" @click="appendRefineChip(idx, 'Haz la sección más compacta (menor padding vertical) manteniendo diseño móvil.')"
+                                        class="px-2 py-1 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 text-[10px] font-bold transition">+ Compactar</button>
+                            </div>
+                        </div>
+
+                        <!-- Instrucción principal (multi-línea) -->
+                        <div class="space-y-1">
+                            <textarea x-model="mod.refinePrompt" rows="3"
+                                      placeholder="Ej. Cambia únicamente el precio del Plan Pro de $4,900 a $5,400 MXN y agrega 'Soporte prioritario' en su lista."
+                                      class="w-full rounded-xl border-purple-300 text-xs py-2.5 px-3 bg-white focus:border-purple-600 focus:ring-purple-600 leading-relaxed"></textarea>
+                            <div class="flex flex-wrap justify-between items-center text-[10px]"
+                                 :class="composeRefineInstruction(mod).length > 1500 ? 'text-rose-700 font-bold' : 'text-purple-700/80'">
+                                <span>
+                                    <span x-show="composeRefineInstruction(mod).length <= 1500">Se añadirán las reglas de preservación seleccionadas abajo al enviar.</span>
+                                    <span x-show="composeRefineInstruction(mod).length > 1500">Aviso: la instrucción supera 1,500 car. (acórtala o usa el Archivo 5 / Prompt externo).</span>
+                                </span>
+                                <span class="font-mono" x-text="composeRefineInstruction(mod).length + ' / 1500 car.'"></span>
+                            </div>
+                        </div>
+
+                        <!-- Reglas de preservación -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                            <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white border border-purple-200 cursor-pointer">
+                                <input type="checkbox" x-model="mod.refineOpts.keepDesign" class="rounded text-purple-600">
+                                <span class="font-semibold text-gray-800">Conservar clases y diseño</span>
+                            </label>
+                            <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white border border-purple-200 cursor-pointer">
+                                <input type="checkbox" x-model="mod.refineOpts.keepColors" class="rounded text-purple-600">
+                                <span class="font-semibold text-gray-800">Mantener colores/contraste</span>
+                            </label>
+                            <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white border border-purple-200 cursor-pointer">
+                                <input type="checkbox" x-model="mod.refineOpts.keepAlpine" class="rounded text-purple-600">
+                                <span class="font-semibold text-gray-800">Preservar Alpine y plugins</span>
+                            </label>
+                            <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white border border-purple-200 cursor-pointer">
+                                <input type="checkbox" x-model="mod.refineOpts.keepForms" class="rounded text-purple-600">
+                                <span class="font-semibold text-gray-800">Proteger CRM / Turnstile</span>
+                            </label>
+                        </div>
+
+                        <!-- Imágenes actuales detectadas en el bloque (Mantener / Cambiar / Eliminar) -->
+                        <div x-show="(mod.refineDetectedImages || []).length > 0" class="space-y-2">
+                            <button type="button" @click="mod.refineShowDetectedImgs = !mod.refineShowDetectedImgs"
+                                    class="inline-flex items-center gap-1.5 text-[11px] font-bold text-purple-900 hover:text-purple-700">
+                                <i class="fa-solid" :class="mod.refineShowDetectedImgs ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+                                <span>Imágenes actuales en este bloque (<span x-text="(mod.refineDetectedImages || []).length"></span>) — Mantener / Cambiar / Eliminar</span>
+                            </button>
+
+                            <div x-show="mod.refineShowDetectedImgs" style="display: none;" class="space-y-2">
+                                <template x-for="(dImg, dIdx) in (mod.refineDetectedImages || [])" :key="dImg.uid">
+                                    <div class="p-2.5 rounded-xl border bg-white flex flex-col gap-2"
+                                         :class="dImg.action === 'delete' ? 'border-rose-300 bg-rose-50/70' : (dImg.action === 'replace' ? 'border-amber-300 bg-amber-50/60' : 'border-purple-200')">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <img :src="dImg.src" class="w-9 h-9 rounded-lg object-cover border border-gray-200 shrink-0"
+                                                     :class="dImg.action === 'delete' ? 'opacity-40 grayscale' : ''">
+                                                <div class="min-w-0">
+                                                    <span class="block text-[11px] font-bold text-gray-800" x-text="'Imagen #' + dImg.pos + (dImg.alt ? ' · ' + dImg.alt : '')"></span>
+                                                    <span class="block text-[10px] font-mono text-gray-500 truncate max-w-[260px]" x-text="dImg.src"></span>
+                                                </div>
+                                            </div>
+                                            <div class="inline-flex bg-gray-100 p-0.5 rounded-lg text-[10px] font-bold shrink-0">
+                                                <button type="button" @click="dImg.action = 'keep'" :class="dImg.action === 'keep' ? 'bg-slate-800 text-white' : 'text-gray-600'" class="px-2 py-1 rounded">Mantener</button>
+                                                <button type="button" @click="dImg.action = 'replace'" :class="dImg.action === 'replace' ? 'bg-amber-500 text-slate-950' : 'text-gray-600'" class="px-2 py-1 rounded">Cambiar</button>
+                                                <button type="button" @click="dImg.action = 'delete'" :class="dImg.action === 'delete' ? 'bg-rose-600 text-white' : 'text-gray-600'" class="px-2 py-1 rounded">Eliminar</button>
+                                            </div>
+                                        </div>
+                                        <div x-show="dImg.action === 'replace'" style="display: none;" class="flex gap-1.5">
+                                            <input type="url" x-model="dImg.newUrl" placeholder="Nueva URL (https://...)"
+                                                   class="flex-1 min-w-0 px-2.5 py-1.5 bg-white rounded-lg border border-amber-300 text-[11px] font-mono">
+                                            <button type="button" @click="openMediaPicker('refine_replace', idx, dIdx)"
+                                                    class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-bold shrink-0">
+                                                <i class="fa-solid fa-images"></i>
+                                            </button>
+                                        </div>
                                     </div>
                                 </template>
                             </div>
-                        </template>
+                        </div>
 
-                        <div class="flex flex-col sm:flex-row gap-2">
-                            <input type="text" x-model="mod.refinePrompt"
-                                   placeholder="Escribe aquí qué quieres modificar en este bloque..."
-                                   class="flex-1 rounded-xl border-purple-300 text-xs py-2.5 px-3 bg-white focus:border-purple-600 focus:ring-purple-600">
+                        <!-- Miniaturas adjuntas nuevas -->
+                        <div x-show="(mod.refineImages || []).length > 0" class="flex flex-wrap gap-2">
+                            <template x-for="(rUrl, rIdx) in (mod.refineImages || [])" :key="rUrl + '_' + rIdx">
+                                <div class="relative w-12 h-12 rounded-lg overflow-hidden border border-purple-300 bg-white">
+                                    <img :src="rUrl" class="w-full h-full object-cover">
+                                    <button type="button" @click="mod.refineImages.splice(rIdx, 1)"
+                                            class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] flex items-center justify-center">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Botonera inferior de Ajuste con IA -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <select x-model="mod.refineModel"
+                                        class="rounded-xl border-purple-200 text-xs font-semibold py-2 px-3 bg-white">
+                                    <?php $__currentLoopData = $aiModels; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $key => $info): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                        <option value="<?php echo e($key); ?>"><?php echo e($info['label']); ?></option>
+                                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                                </select>
+                                <button type="button" @click="duplicateModule(idx)"
+                                        class="px-3 py-2 bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 rounded-xl text-xs font-bold transition">
+                                    <i class="fa-regular fa-clone mr-1"></i> Duplicar antes de cambiar
+                                </button>
+                            </div>
+
                             <button type="button" @click="refineExistingModule(idx)" :disabled="mod.refining"
-                                    class="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-black rounded-xl shadow transition flex items-center justify-center gap-1.5 shrink-0">
+                                    class="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-black rounded-xl shadow transition flex items-center justify-center gap-1.5 shrink-0">
                                 <i class="fa-solid fa-spinner fa-spin" x-show="mod.refining"></i>
                                 <i class="fa-solid fa-paper-plane" x-show="!mod.refining"></i>
                                 <span x-text="mod.refining ? 'Aplicando cambio...' : 'Aplicar Ajuste'"></span>
@@ -244,14 +769,20 @@
                         </div>
                     </div>
 
-                    <!-- PANEL C: EDITOR DE CÓDIGO HTML DEL BLOQUE -->
+                    <!-- PANEL C: EDITOR HTML DEL BLOQUE -->
                     <div x-show="mod.showCode" style="display: none;" class="p-4 bg-slate-950 space-y-2">
-                        <div class="flex justify-between items-center text-[11px] text-slate-400">
+                        <div class="flex flex-wrap justify-between items-center gap-2 text-[11px] text-slate-400">
                             <span>Código HTML exclusivo de este módulo:</span>
-                            <button type="button" @click="mod.bg = (mod.bg === 'dark' ? 'light' : 'dark'); syncModulesToRaw()"
-                                    class="text-indigo-400 hover:underline">
-                                Cambiar etiqueta de contraste (<span x-text="mod.bg"></span>)
-                            </button>
+                            <div class="flex items-center gap-3">
+                                <button type="button" @click="saveModuleSnapshot(idx, 'Edición manual HTML')"
+                                        class="text-emerald-400 hover:underline">
+                                    <i class="fa-solid fa-floppy-disk mr-1"></i> Guardar punto en historial
+                                </button>
+                                <button type="button" @click="mod.bg = (mod.bg === 'dark' ? 'light' : 'dark'); syncModulesToRaw()"
+                                        class="text-indigo-400 hover:underline">
+                                    Cambiar etiqueta de contraste (<span x-text="mod.bg"></span>)
+                                </button>
+                            </div>
                         </div>
                         <textarea x-model="mod.html" @input="syncModulesToRaw()" rows="9"
                                   class="w-full font-mono text-xs bg-slate-900 text-emerald-400 p-3.5 rounded-xl border border-slate-800 focus:outline-none focus:border-indigo-500"></textarea>
@@ -259,16 +790,20 @@
                 </div>
             </template>
 
-            <!-- Barra inferior para agregar más bloques -->
+            <!-- Barra inferior -->
             <template x-if="modules.length > 0">
                 <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
                     <button type="button" @click="openAddModal(null)"
                             class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-2">
-                        <i class="fa-solid fa-plus-circle"></i> + Agregar Módulo Guiado
+                        <i class="fa-solid fa-plus-circle"></i> + Agregar Siguiente Módulo Guiado
                     </button>
-                    <button type="button" @click="openFreeModuleModal()"
-                            class="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-2">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i> + Agregar Módulo Libre (Explicación Abierta)
+                    <button type="button" @click="$dispatch('open-prompt-builder', { pageType: 'single_module' })"
+                            class="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold rounded-xl transition flex items-center gap-2">
+                        <i class="fa-solid fa-terminal"></i> + Prompt Módulo Nuevo
+                    </button>
+                    <button type="button" @click="openFreeModal()"
+                            class="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-2">
+                        <i class="fa-solid fa-sparkles"></i> + Módulo Libre
                     </button>
                     <button type="button" @click="addEmptyManualBlock()"
                             class="px-4 py-2.5 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-bold rounded-xl transition flex items-center gap-2">
@@ -279,59 +814,57 @@
         </div>
 
         <!-- =====================================================================
-             VISTA 2: EDITOR CODEMIRROR DE CÓDIGO COMPLETO
+             VISTA 2: CODEMIRROR COMPLETO
              ===================================================================== -->
         <div x-show="viewMode === 'raw'" class="border border-gray-200 rounded-xl overflow-hidden shadow-sm">
             <textarea x-ref="rawTextarea" name="content" id="content" class="hidden"></textarea>
         </div>
 
         <!-- =====================================================================
-             MODAL 1: CONSTRUCTOR DE MÓDULOS (GUIADOS + GENÉRICOS + MÓDULO ABIERTO)
+             MODAL 1: CONSTRUCTOR DE NUEVO MÓDULO CON IA
              ===================================================================== -->
         <div x-show="modalOpen" style="display: none;"
              @click.self="if(!loading && !mediaPickerOpen && !iconPickerOpen) modalOpen = false"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-            <div class="bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full p-4 sm:p-6 md:p-8 shadow-2xl border border-gray-100 space-y-5 sm:space-y-6 max-h-[94dvh] sm:max-h-[92dvh] overflow-y-auto">
+            <div class="bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full p-4 sm:p-7 shadow-2xl border border-gray-100 space-y-5 max-h-[92vh] overflow-y-auto">
 
-                <div class="flex items-center justify-between gap-3 border-b border-gray-100 pb-3 sm:pb-4 sticky top-0 bg-white z-10">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <span class="hidden sm:flex w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 items-center justify-center text-lg shrink-0">
+                <div class="flex items-center justify-between border-b border-gray-100 pb-4 sticky top-0 bg-white z-10">
+                    <div class="flex items-center gap-3">
+                        <span class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-lg shrink-0">
                             <i class="fa-solid fa-cubes"></i>
                         </span>
-                        <div class="min-w-0">
-                            <h3 class="text-base sm:text-lg font-black text-gray-900 truncate"
-                                x-text="replaceIndex !== null ? 'Reemplazar Módulo #' + (replaceIndex + 1) : 'Constructor de Módulo con IA'"></h3>
-                            <p class="text-[11px] sm:text-xs text-gray-500">
-                                Elige un módulo estructurado o usa <strong>Módulo Libre</strong> para explicarle a la IA cualquier diseño que imagines.
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-gray-900"
+                                x-text="replaceIndex !== null ? 'Nuevo Diseño para Módulo #' + (replaceIndex + 1) : (builder.group === 'custom_free' ? 'Módulo Abierto / Libre con IA' : 'Agregar Nuevo Módulo con IA')"></h3>
+                            <p class="text-xs text-gray-500">
+                                Elige el grupo, composición, multimedia con ubicación exacta e instrucciones adicionales.
                             </p>
                         </div>
                     </div>
-                    <button type="button" @click="modalOpen = false" :disabled="loading" class="text-gray-400 hover:text-gray-700 p-1 shrink-0">
+                    <button type="button" @click="modalOpen = false" :disabled="loading" class="text-gray-400 hover:text-gray-700 p-1">
                         <i class="fa-solid fa-xmark text-xl"></i>
                     </button>
                 </div>
 
-                <!-- 1. SELECCIÓN DE GRUPO (8 FAMILIAS INCLUYENDO MÓDULO LIBRE) -->
+                <!-- 1. GRUPO -->
                 <div class="space-y-2">
                     <label class="block text-xs font-black uppercase tracking-wider text-gray-700">1. ¿Qué tipo de módulo deseas agregar?</label>
                     <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                         <template x-for="grp in catalogGroups" :key="grp.key">
                             <button type="button" @click="selectGroup(grp.key)"
-                                    :class="builder.group === grp.key
-                                        ? (grp.key === 'custom_free' ? 'bg-purple-600 text-white border-purple-600 shadow-md' : 'bg-indigo-600 text-white border-indigo-600 shadow-md')
-                                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-indigo-300'"
-                                    class="p-3 rounded-2xl border text-center transition flex flex-col items-center justify-center gap-1.5">
-                                <i class="fa-solid text-base" :class="grp.icon"></i>
-                                <span class="text-[11px] font-extrabold leading-tight" x-text="grp.label"></span>
+                                    :class="builder.group === grp.key ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-indigo-300'"
+                                    class="p-2.5 rounded-2xl border text-center transition flex flex-col items-center justify-center gap-1.5">
+                                <i class="fa-solid text-sm" :class="grp.icon"></i>
+                                <span class="text-[10px] font-extrabold leading-tight" x-text="grp.label"></span>
                             </button>
                         </template>
                     </div>
                 </div>
 
-                <!-- 2. SELECCIÓN DE COMPOSICIÓN / VARIANTE (SI NO ES MÓDULO LIBRE) -->
-                <div x-show="builder.group !== 'custom_free'" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-4">
+                <!-- 2. VARIANTE + MODELO + ESTILO VISUAL -->
+                <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <label class="block text-xs font-black uppercase tracking-wider text-slate-800">2. Elige la Composición y Estilo Visual</label>
+                        <label class="block text-xs font-black uppercase tracking-wider text-slate-800">2. Composición y Modelo IA</label>
                         <select x-model="builder.model" class="rounded-xl border-gray-300 text-xs font-semibold py-1.5 px-3 bg-white">
                             <?php $__currentLoopData = $aiModels; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $key => $info): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
                                 <option value="<?php echo e($key); ?>"><?php echo e($info['label']); ?></option>
@@ -339,11 +872,11 @@
                         </select>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                         <template x-for="v in currentGroupVariants()" :key="v.key">
                             <label @click="builder.variant = v.key"
                                    :class="builder.variant === v.key ? 'border-indigo-600 ring-2 ring-indigo-500/20 bg-white' : 'border-gray-200 bg-white/70 hover:border-indigo-300'"
-                                   class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition">
+                                   class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition">
                                 <input type="radio" name="module_variant" :value="v.key" x-model="builder.variant" class="mt-1 text-indigo-600">
                                 <div>
                                     <span class="block text-xs font-black text-gray-900" x-text="v.title"></span>
@@ -353,138 +886,118 @@
                         </template>
                     </div>
 
-                    <!-- Selector de Íconos vs Imágenes en las tarjetas -->
                     <div x-show="['services', 'corporate_info', 'pricing'].includes(builder.group)"
                          class="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <span class="text-xs font-bold text-slate-700">¿Qué elemento visual prefieres en las tarjetas?</span>
-                        <div class="inline-flex flex-wrap rounded-xl bg-white p-1 border border-slate-200 gap-1">
+                        <div class="inline-flex rounded-xl bg-white p-1 border border-slate-200">
                             <button type="button" @click="builder.fields.visual_style = 'icons'"
                                     :class="builder.fields.visual_style === 'icons' ? 'bg-indigo-600 text-white' : 'text-gray-600'"
                                     class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
-                                <i class="fa-solid fa-icons"></i> Usar Íconos
+                                <i class="fa-solid fa-icons"></i> Íconos
                             </button>
                             <button type="button" @click="builder.fields.visual_style = 'images'"
                                     :class="builder.fields.visual_style === 'images' ? 'bg-indigo-600 text-white' : 'text-gray-600'"
                                     class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
-                                <i class="fa-solid fa-image"></i> Usar Imágenes / Fotos
+                                <i class="fa-solid fa-image"></i> Imágenes
                             </button>
                             <button type="button" @click="builder.fields.visual_style = 'mixed'"
                                     :class="builder.fields.visual_style === 'mixed' ? 'bg-indigo-600 text-white' : 'text-gray-600'"
                                     class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
-                                <i class="fa-solid fa-layer-group"></i> Foto + Ícono
+                                <i class="fa-solid fa-layer-group"></i> Mixto
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- =================================================================
-                     3. CAMPOS ESPECÍFICOS SEGÚN EL GRUPO
-                     ================================================================= -->
+                <!-- 3. CAMPOS ESPECÍFICOS -->
 
-                <!-- OPCIÓN ESPECIAL: MÓDULO ABIERTO / EXPLICACIÓN LIBRE DEL USUARIO -->
-                <div x-show="builder.group === 'custom_free'" class="space-y-4 bg-purple-50/60 p-4 sm:p-5 rounded-2xl border border-purple-200">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h4 class="text-xs font-black uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
-                                <i class="fa-solid fa-wand-magic-sparkles text-purple-600"></i> Módulo Abierto (Diseñado según tu explicación)
-                            </h4>
-                            <p class="text-[11px] text-purple-800 mt-0.5">
-                                Explica con tus palabras qué quieres mostrar y cómo te gustaría que funcione. La IA lo programará respetando los colores y tipografía de tu sitio.
-                            </p>
-                        </div>
-                        <select x-model="builder.model" class="rounded-xl border-purple-300 text-xs font-semibold py-1.5 px-3 bg-white">
-                            <?php $__currentLoopData = $aiModels; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $key => $info): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                                <option value="<?php echo e($key); ?>"><?php echo e($info['label']); ?></option>
-                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                        </select>
-                    </div>
-
+                <!-- A. MÓDULO ABIERTO / LIBRE -->
+                <div x-show="builder.group === 'custom_free'" style="display: none;"
+                     class="space-y-3 bg-purple-50/70 p-5 rounded-2xl border border-purple-200">
                     <div>
-                        <label class="block text-xs font-bold uppercase text-purple-950 mb-1">Título o Nombre Interno del Módulo (Opcional)</label>
-                        <input type="text" x-model="builder.fields.section_title"
-                               placeholder="Ej: Calculadora de cotización / Galería antes y después / Cartelera de eventos"
-                               class="w-full rounded-xl border-purple-200 text-sm bg-white">
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold uppercase text-purple-950 mb-1">
-                            Describe detalladamente qué quieres en este módulo *
+                        <label class="block text-xs font-black uppercase text-purple-950 mb-1">
+                            Describe con tus palabras el módulo que necesitas *
                         </label>
-                        <textarea x-model="builder.fields.free_prompt" rows="5"
-                                  placeholder="Ejemplo: Quiero una sección con título 'Nuestras Sucursales', un texto introductorio y 3 tarjetas centradas (Sucursal Norte, Sucursal Centro y Sucursal Sur) con su dirección, horario de Lunes a Sábado y un botón en cada una que diga 'Ubicación en Maps'..."
-                                  class="w-full rounded-xl border-purple-300 text-sm bg-white focus:border-purple-600 focus:ring-purple-600"></textarea>
+                        <textarea x-model="builder.fields.free_description" rows="4"
+                                  placeholder="Ej. Una sección de comparativa interactiva entre Plan Básico y Plan Pro con un switch mensual/anual, lista de beneficios con checks verdes y botón que lleve a #contacto..."
+                                  class="w-full rounded-xl border-purple-300 text-sm bg-white focus:border-purple-600"></textarea>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input type="text" x-model="builder.fields.section_title" placeholder="Título sugerido (opcional)" class="rounded-xl border-purple-200 text-xs bg-white">
+                        <select x-model="builder.fields.bg_preference" class="rounded-xl border-purple-200 text-xs bg-white font-semibold">
+                            <option value="auto">Fondo automático (alternar contraste)</option>
+                            <option value="light">Fondo claro (bg-white / bg-brandBg)</option>
+                            <option value="dark">Fondo oscuro (bg-brandDark)</option>
+                        </select>
                     </div>
                 </div>
 
-                <!-- A. HERO -->
-                <div x-show="builder.group === 'hero'" class="space-y-4 bg-indigo-50/40 p-4 sm:p-5 rounded-2xl border border-indigo-100">
+                <!-- B. HERO -->
+                <div x-show="builder.group === 'hero'" class="space-y-4 bg-indigo-50/40 p-5 rounded-2xl border border-indigo-100">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div class="sm:col-span-3">
-                            <label class="block text-xs font-bold uppercase text-indigo-950 mb-1.5">¿Para qué tipo de página es este Hero?</label>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <label class="block text-xs font-bold uppercase text-indigo-950 mb-1.5">Tipo de Hero</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <button type="button" @click="builder.fields.page_context = 'home'"
                                         :class="builder.fields.page_context === 'home' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-200'"
                                         class="p-2.5 rounded-xl border text-xs font-bold text-left transition">
-                                    🏠 Página de Inicio (Home)
+                                    <i class="fa-solid fa-house mr-1"></i> Página de Inicio
                                 </button>
                                 <button type="button" @click="builder.fields.page_context = 'landing'"
                                         :class="builder.fields.page_context === 'landing' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-200'"
                                         class="p-2.5 rounded-xl border text-xs font-bold text-left transition">
-                                    🚀 Landing Page de Conversión
+                                    <i class="fa-solid fa-rocket mr-1"></i> Landing de Conversión
                                 </button>
                                 <button type="button" @click="builder.fields.page_context = 'interior'"
                                         :class="builder.fields.page_context === 'interior' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-200'"
                                         class="p-2.5 rounded-xl border text-xs font-bold text-left transition">
-                                    📄 Página Interior / Servicio
+                                    <i class="fa-solid fa-file-lines mr-1"></i> Página Interior
                                 </button>
                             </div>
                         </div>
+
                         <div class="sm:col-span-2">
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Título Principal (H1) *</label>
-                            <input type="text" x-model="builder.fields.headline" placeholder="Ej: Estética canina profesional y libre de estrés" class="w-full rounded-xl border-gray-300 text-sm">
+                            <input type="text" x-model="builder.fields.headline" placeholder="Ej. Estética canina profesional y libre de estrés" class="w-full rounded-xl border-gray-300 text-sm">
                         </div>
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Insignia Superior</label>
-                            <input type="text" x-model="builder.fields.badge" placeholder="Ej: Cuidado Especializado" class="w-full rounded-xl border-gray-300 text-sm">
+                            <input type="text" x-model="builder.fields.badge" placeholder="Ej. Atención Especializada" class="w-full rounded-xl border-gray-300 text-sm">
                         </div>
                         <div class="sm:col-span-3">
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Subtítulo / Promesa</label>
                             <textarea x-model="builder.fields.subheadline" rows="2" class="w-full rounded-xl border-gray-300 text-sm"></textarea>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Texto Botón Principal</label>
-                            <input type="text" x-model="builder.fields.cta_primary" placeholder="Ej: Agendar Cita por WhatsApp" class="w-full rounded-xl border-gray-300 text-xs">
+                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Botón Principal</label>
+                            <input type="text" x-model="builder.fields.cta_primary" placeholder="Ej. Cotizar por WhatsApp" class="w-full rounded-xl border-gray-300 text-xs">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Texto Botón Secundario</label>
-                            <input type="text" x-model="builder.fields.cta_secondary" placeholder="Ej: Ver Servicios" class="w-full rounded-xl border-gray-300 text-xs">
+                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Botón Secundario</label>
+                            <input type="text" x-model="builder.fields.cta_secondary" placeholder="Ej. Ver Servicios" class="w-full rounded-xl border-gray-300 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Métricas / Respaldo</label>
-                            <input type="text" x-model="builder.fields.metrics" placeholder="Ej: +1,000 mascotas felices" class="w-full rounded-xl border-gray-300 text-xs">
+                            <input type="text" x-model="builder.fields.metrics" placeholder="Ej. +1,000 clientes felices" class="w-full rounded-xl border-gray-300 text-xs">
                         </div>
-                    </div>
 
-                    <div x-show="builder.variant === 'hero_video'" class="p-3.5 bg-white rounded-xl border border-indigo-200 space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <label class="text-xs font-bold uppercase text-indigo-900">
-                                <i class="fa-solid fa-video mr-1"></i> URL del Video de Fondo (.mp4 / .webm)
-                            </label>
-                            <button type="button" @click="openMediaPicker('video')" class="text-xs font-bold text-indigo-600 hover:underline">
-                                Elegir video de la Biblioteca
+                        <div x-show="builder.variant === 'hero_video'" class="sm:col-span-3 pt-2 border-t border-indigo-200 flex flex-col sm:flex-row gap-2 items-center">
+                            <input type="url" x-model="builder.media_video_url" placeholder="URL del video de fondo (.mp4 / .webm)" class="flex-1 w-full rounded-xl border-indigo-300 text-xs font-mono bg-white">
+                            <button type="button" @click="openMediaPicker('video')"
+                                    class="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shrink-0">
+                                <i class="fa-solid fa-film mr-1"></i> Elegir video de Biblioteca
                             </button>
                         </div>
-                        <input type="text" x-model="builder.media_video_url" placeholder="https://tudominio.com/storage/media/video-hero.mp4" class="w-full rounded-lg border-gray-300 text-xs font-mono">
                     </div>
                 </div>
 
-                <!-- B. INFORMATIVO / CORPORATIVO -->
-                <div x-show="builder.group === 'corporate_info'" class="space-y-4 bg-emerald-50/40 p-4 sm:p-5 rounded-2xl border border-emerald-100">
+                <!-- C. INFORMATIVO / CORPORATIVO -->
+                <div x-show="builder.group === 'corporate_info'" style="display: none;" class="space-y-4 bg-emerald-50/40 p-5 rounded-2xl border border-emerald-100">
                     <div>
                         <label class="block text-xs font-bold uppercase text-emerald-950 mb-2">¿Qué deseas mostrar?</label>
-                        <div class="flex flex-wrap gap-2.5">
+                        <div class="flex flex-wrap gap-2">
                             <template x-for="pil in ['Quiénes Somos / Historia', 'Misión y Visión', 'Valores / Filosofía', 'Cifras de Autoridad']" :key="pil">
-                                <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs font-bold text-gray-700 cursor-pointer">
+                                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-gray-200 text-xs font-bold text-gray-700 cursor-pointer">
                                     <input type="checkbox" :value="pil" x-model="builder.fields.pillars" class="rounded text-emerald-600">
                                     <span x-text="pil"></span>
                                 </label>
@@ -507,12 +1020,12 @@
                     </div>
                 </div>
 
-                <!-- C. PRECIOS -->
-                <div x-show="builder.group === 'pricing'" class="space-y-4 bg-amber-50/50 p-4 sm:p-5 rounded-2xl border border-amber-200">
+                <!-- D. PRECIOS -->
+                <div x-show="builder.group === 'pricing'" style="display: none;" class="space-y-4 bg-amber-50/50 p-5 rounded-2xl border border-amber-200">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Título de Precios</label>
-                            <input type="text" x-model="builder.fields.section_title" placeholder="Ej: Nuestros Paquetes" class="w-full rounded-xl border-gray-300 text-xs">
+                            <input type="text" x-model="builder.fields.section_title" placeholder="Ej. Nuestros Paquetes" class="w-full rounded-xl border-gray-300 text-xs">
                         </div>
                         <div>
                             <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Subtítulo / Nota</label>
@@ -520,8 +1033,8 @@
                         </div>
                     </div>
                     <div class="space-y-2.5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-xs font-black uppercase text-amber-950">Lista de Productos / Paquetes</span>
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-black uppercase text-amber-950">Lista de Planes / Paquetes</span>
                             <button type="button" @click="addPricingItem()" class="px-3 py-1.5 bg-amber-600 text-white rounded-xl text-xs font-bold">+ Agregar Plan</button>
                         </div>
                         <template x-for="(item, idx) in builder.pricingItems" :key="idx">
@@ -543,28 +1056,32 @@
                     </div>
                 </div>
 
-                <!-- D. TARJETAS GENÉRICAS / SERVICIOS / PROCESO / FAQ -->
+                <!-- E. SERVICIOS / PASOS / FAQ / CONTACTO -->
                 <div x-show="['services', 'steps', 'interactive_trust', 'contact'].includes(builder.group)"
-                     class="space-y-4 bg-gray-50 p-4 sm:p-5 rounded-2xl border border-gray-200">
+                     class="space-y-4 bg-gray-50 p-5 rounded-2xl border border-gray-200">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Título Principal de la Sección</label>
-                            <input type="text" x-model="builder.fields.section_title" placeholder="Ej: Nuestros servicios" class="w-full rounded-xl border-gray-300 text-sm">
+                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Título de la Sección</label>
+                            <input type="text" x-model="builder.fields.section_title" placeholder="Ej. Nuestros servicios" class="w-full rounded-xl border-gray-300 text-sm">
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Subtítulo / Introducción bajo el título</label>
-                            <input type="text" x-model="builder.fields.section_subtitle" placeholder="Ej: Nos enfocamos en la estética y comodidad de tu mascota..." class="w-full rounded-xl border-gray-300 text-sm">
+                        <div x-show="builder.variant === 'services_circle_cards'">
+                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Texto del botón en cada tarjeta</label>
+                            <input type="text" x-model="builder.fields.button_text" placeholder="Ej. Ver más" class="w-full rounded-xl border-gray-300 text-sm">
+                        </div>
+                        <div x-show="builder.variant !== 'services_circle_cards'">
+                            <label class="block text-xs font-bold uppercase text-gray-700 mb-1">Contexto / Subtítulo</label>
+                            <input type="text" x-model="builder.fields.notes" placeholder="Ej. Atención para cada tipo de necesidad" class="w-full rounded-xl border-gray-300 text-sm">
                         </div>
                     </div>
 
                     <div x-show="builder.group !== 'contact'" class="space-y-2.5 pt-2 border-t border-gray-200">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs font-bold uppercase text-gray-700">
-                                Tarjetas / Elementos a mostrar (elige ícono o foto, título, texto y botón)
+                                Elementos a mostrar (elige ícono o foto para cada uno)
                             </span>
-                            <button type="button" @click="builder.genericItems.push({ title: '', desc: '', cta: 'Ver más', icon: 'fa-solid fa-paw', image: '' })"
+                            <button type="button" @click="builder.genericItems.push({ title: '', desc: '', icon: 'fa-solid fa-star', image: '' })"
                                     class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">
-                                + Agregar Tarjeta / Fila
+                                + Agregar Fila
                             </button>
                         </div>
 
@@ -572,12 +1089,12 @@
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-xl border border-gray-200">
                                 <div class="sm:col-span-2 flex items-center gap-1">
                                     <button type="button" @click="openBuilderRowIconPicker(gIdx)"
-                                            title="Elegir ícono para esta tarjeta"
+                                            title="Elegir ícono"
                                             class="w-9 h-9 rounded-lg border border-gray-300 bg-gray-50 hover:bg-indigo-50 flex items-center justify-center text-indigo-600 shrink-0">
                                         <i :class="gItem.icon || 'fa-solid fa-star'"></i>
                                     </button>
                                     <button type="button" @click="openMediaPicker('row_image', gIdx)"
-                                            title="Elegir foto para esta tarjeta"
+                                            title="Elegir foto"
                                             class="w-9 h-9 rounded-lg border border-gray-300 bg-gray-50 hover:bg-amber-50 flex items-center justify-center text-amber-600 overflow-hidden shrink-0">
                                         <template x-if="gItem.image">
                                             <img :src="gItem.image" class="w-full h-full object-cover">
@@ -588,17 +1105,9 @@
                                     </button>
                                 </div>
 
-                                <input type="text" x-model="gItem.title"
-                                       :placeholder="'Título #' + (gIdx + 1) + ' (ej. Perros pequeños)'"
-                                       class="sm:col-span-3 rounded-lg border-gray-300 text-xs font-semibold">
-                                <input type="text" x-model="gItem.desc"
-                                       placeholder="Descripción (o vacío para que la IA redacte)"
-                                       class="sm:col-span-4 rounded-lg border-gray-300 text-xs">
-                                <input type="text" x-model="gItem.cta"
-                                       placeholder="Botón (ej. Ver más)"
-                                       class="sm:col-span-2 rounded-lg border-gray-300 text-xs">
-                                <button type="button" @click="builder.genericItems.splice(gIdx, 1)"
-                                        class="sm:col-span-1 text-red-500 hover:text-red-700 text-center">
+                                <input type="text" x-model="gItem.title" :placeholder="'Título #' + (gIdx + 1)" class="sm:col-span-4 rounded-lg border-gray-300 text-xs font-semibold">
+                                <input type="text" x-model="gItem.desc" placeholder="Descripción (opcional)" class="sm:col-span-5 rounded-lg border-gray-300 text-xs">
+                                <button type="button" @click="builder.genericItems.splice(gIdx, 1)" class="sm:col-span-1 text-red-500 hover:text-red-700 text-center">
                                     <i class="fa-solid fa-trash-can text-xs"></i>
                                 </button>
                             </div>
@@ -606,171 +1115,79 @@
                     </div>
                 </div>
 
-                <!-- =================================================================
-                     4. CAMPO UNIVERSAL EN TODOS LOS MÓDULOS: EXPLICACIÓN ADICIONAL
-                     ================================================================= -->
-                <div class="bg-amber-50/70 p-4 rounded-2xl border border-amber-200 space-y-2">
-                    <label class="block text-xs font-black uppercase tracking-wider text-amber-950 flex items-center gap-1.5">
-                        <i class="fa-solid fa-comment-dots text-amber-600"></i>
-                        ¿Alguna otra explicación, ajuste o detalle adicional para este módulo? (Opcional)
+                <!-- 4. MULTIMEDIA DEL MÓDULO: IMÁGENES CON UBICACIÓN Y VIDEOS DE YOUTUBE -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-blue-50/50 p-4 rounded-2xl border border-blue-200 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-black uppercase text-blue-950">Imágenes con ubicación</span>
+                            <button type="button" @click="openMediaPicker('image')"
+                                    class="px-2.5 py-1 bg-white hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 rounded-lg text-[11px] font-bold transition">
+                                <i class="fa-solid fa-images mr-1"></i> Biblioteca (<span x-text="builder.images.length"></span>)
+                            </button>
+                        </div>
+
+                        <div class="flex gap-1.5">
+                            <input type="url" x-model="newBuilderImgUrl" placeholder="Pegar URL (https://...)"
+                                   @keydown.enter.prevent="addBuilderImage()"
+                                   class="flex-1 min-w-0 rounded-lg border-blue-200 bg-white text-[11px] font-mono">
+                            <button type="button" @click="addBuilderImage()" class="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[11px] font-bold shrink-0">+ Añadir</button>
+                        </div>
+
+                        <div class="space-y-1.5 max-h-36 overflow-y-auto" x-show="builder.images.length > 0">
+                            <template x-for="(bImg, biIdx) in builder.images" :key="bImg._uid">
+                                <div class="flex items-center gap-2 bg-white p-1.5 rounded-lg border border-blue-200">
+                                    <img :src="bImg.url" class="w-9 h-9 rounded object-cover shrink-0 bg-gray-100">
+                                    <input type="text" x-model="bImg.note" placeholder="Dónde ponerla (ej. Hero, Tarjeta 1)"
+                                           class="flex-1 min-w-0 px-2 py-1 rounded border-gray-200 text-[11px]">
+                                    <button type="button" @click="builder.images.splice(biIdx, 1)" class="text-red-500 p-1"><i class="fa-solid fa-xmark text-xs"></i></button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="bg-rose-50/50 p-4 rounded-2xl border border-rose-200 space-y-2.5">
+                        <span class="block text-xs font-black uppercase text-rose-950">Videos de YouTube (Opcional)</span>
+                        <div class="flex gap-1.5">
+                            <input type="url" x-model="newBuilderVidUrl" placeholder="https://www.youtube.com/watch?v=..."
+                                   @keydown.enter.prevent="addBuilderVideo()"
+                                   class="flex-1 min-w-0 rounded-lg border-rose-200 bg-white text-[11px] font-mono">
+                            <button type="button" @click="addBuilderVideo()" class="px-3 py-1.5 bg-rose-600 text-white rounded-lg text-[11px] font-bold shrink-0">+ Video</button>
+                        </div>
+
+                        <div class="space-y-1.5 max-h-36 overflow-y-auto" x-show="builder.videos.length > 0">
+                            <template x-for="(bVid, bvIdx) in builder.videos" :key="bVid._uid">
+                                <div class="flex items-center gap-2 bg-white p-1.5 rounded-lg border border-rose-200">
+                                    <i class="fa-brands fa-youtube text-red-600 text-base shrink-0 pl-1"></i>
+                                    <input type="text" x-model="bVid.title" placeholder="Título o ubicación"
+                                           class="flex-1 min-w-0 px-2 py-1 rounded border-gray-200 text-[11px]">
+                                    <button type="button" @click="builder.videos.splice(bvIdx, 1)" class="text-red-500 p-1"><i class="fa-solid fa-xmark text-xs"></i></button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. DETALLES ADICIONALES UNIVERSAL -->
+                <div class="bg-amber-50/70 p-4 rounded-2xl border border-amber-200 space-y-1.5">
+                    <label class="block text-xs font-black uppercase text-amber-950">
+                        ¿Alguna otra explicación o detalle adicional para este módulo? (Opcional)
                     </label>
-                    <textarea x-model="builder.fields.extra_instructions" rows="2"
-                              placeholder="Escribe aquí cualquier detalle extra que quieras indicarle a la IA (ej. 'Que los botones lleven a WhatsApp', 'Usa un fondo verde claro menta como en mi captura', 'Agrega un aviso de garantía debajo de las tarjetas', etc.)"
-                              class="w-full rounded-xl border-amber-300 text-xs bg-white focus:border-amber-600 focus:ring-amber-600"></textarea>
-                </div>
-
-                <!-- 5. SELECTOR DE IMÁGENES GENERALES PARA EL MÓDULO (EDITABLE) -->
-                <div class="bg-indigo-50/60 p-4 rounded-2xl border border-indigo-100 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <span class="block text-xs font-bold uppercase text-indigo-900">Imágenes de la Biblioteca para este Módulo (Opcional)</span>
-                            <span class="text-[11px] text-indigo-700">Elige fotos o pega una URL y luego indica exactamente dónde colocar cada imagen dentro del módulo.</span>
-                        </div>
-                        <button type="button" @click="openMediaPicker('image')"
-                                class="px-3 py-1.5 bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5 shrink-0">
-                            <i class="fa-solid fa-images"></i>
-                            <span x-text="builder.images.length > 0 ? 'Biblioteca (' + builder.images.length + ')' : 'Elegir de Biblioteca'"></span>
-                        </button>
-                    </div>
-
-                    <!-- Agregar URL de imagen manualmente -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                        <input type="url" x-model="newBuilderImageUrl" placeholder="Pega URL de imagen (https://...)"
-                               @keydown.enter.prevent="addBuilderImage(newBuilderImageUrl, newBuilderImageNote)"
-                               class="sm:col-span-5 rounded-xl border-indigo-200 bg-white text-xs focus:border-indigo-500 focus:ring-indigo-500">
-                        <input type="text" x-model="newBuilderImageNote" placeholder="Dónde ponerla (ej. Columna derecha, Tarjeta 2)"
-                               @keydown.enter.prevent="addBuilderImage(newBuilderImageUrl, newBuilderImageNote)"
-                               class="sm:col-span-5 rounded-xl border-indigo-200 bg-white text-xs focus:border-indigo-500 focus:ring-indigo-500">
-                        <button type="button" @click="addBuilderImage(newBuilderImageUrl, newBuilderImageNote)"
-                                class="sm:col-span-2 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition">
-                            + Agregar
-                        </button>
-                    </div>
-
-                    <!-- Lista editable de imágenes -->
-                    <template x-if="builder.images.length > 0">
-                        <div class="space-y-2 pt-1">
-                            <template x-for="(img, idx) in builder.images" :key="img._uid">
-                                <div class="p-3 bg-white rounded-xl border border-indigo-200 flex flex-col sm:flex-row sm:items-start gap-3 shadow-sm">
-                                    <div class="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
-                                        <div class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border border-indigo-200 bg-gray-50 shrink-0">
-                                            <img :src="img.url" alt="Vista previa" class="w-full h-full object-cover">
-                                            <span class="absolute bottom-0.5 left-0.5 px-1.5 py-0.5 rounded bg-indigo-700/90 text-white text-[9px] font-bold leading-none"
-                                                  x-text="'#' + (idx + 1)"></span>
-                                        </div>
-                                        <button type="button" @click="builder.images.splice(idx, 1)"
-                                                class="sm:hidden inline-flex items-center gap-1 text-red-600 bg-red-50 px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
-                                            <i class="fa-solid fa-trash-can"></i> Quitar
-                                        </button>
-                                    </div>
-
-                                    <div class="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-12 gap-2">
-                                        <div class="md:col-span-6">
-                                            <label class="block text-[10px] font-bold uppercase text-indigo-900 mb-1">
-                                                Ubicación / Instrucción en el módulo
-                                            </label>
-                                            <input type="text" x-model="img.note"
-                                                   placeholder="Ej. Fondo del Hero, Tarjeta #1, Columna izquierda..."
-                                                   class="w-full rounded-lg border-gray-300 text-xs focus:border-indigo-500 focus:ring-indigo-500">
-                                        </div>
-                                        <div class="md:col-span-6">
-                                            <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">
-                                                URL de la imagen
-                                            </label>
-                                            <input type="url" x-model="img.url"
-                                                   placeholder="https://..."
-                                                   class="w-full rounded-lg border-gray-300 text-xs font-mono text-gray-600 focus:border-indigo-500 focus:ring-indigo-500">
-                                        </div>
-                                    </div>
-
-                                    <button type="button" @click="builder.images.splice(idx, 1)"
-                                            class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition shrink-0 sm:mt-5"
-                                            title="Quitar imagen">
-                                        <i class="fa-solid fa-trash-can text-xs"></i>
-                                    </button>
-                                </div>
-                            </template>
-                        </div>
-                    </template>
-                </div>
-
-                <!-- 6. VIDEOS DE YOUTUBE PARA ESTE MÓDULO (EDITABLE) -->
-                <div class="bg-rose-50/50 p-4 rounded-2xl border border-rose-200/80 space-y-3">
-                    <div>
-                        <span class="block text-xs font-bold uppercase text-rose-950">
-                            <i class="fa-brands fa-youtube text-red-600 mr-1"></i> Videos de YouTube para este Módulo (Opcional)
-                        </span>
-                        <span class="text-[11px] text-rose-800/80">Agrega enlaces de YouTube y especifica su título o dónde integrarlos dentro del bloque.</span>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                        <input type="url" x-model="newBuilderVideoUrl" placeholder="https://www.youtube.com/watch?v=..."
-                               @keydown.enter.prevent="addBuilderVideo()"
-                               class="sm:col-span-5 rounded-xl border-rose-200 bg-white text-xs focus:border-rose-500 focus:ring-rose-500">
-                        <input type="text" x-model="newBuilderVideoTitle" placeholder="Título o dónde colocarlo (ej. Derecha del bloque)"
-                               @keydown.enter.prevent="addBuilderVideo()"
-                               class="sm:col-span-5 rounded-xl border-rose-200 bg-white text-xs focus:border-rose-500 focus:ring-rose-500">
-                        <button type="button" @click="addBuilderVideo()"
-                                class="sm:col-span-2 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition">
-                            + Agregar
-                        </button>
-                    </div>
-
-                    <template x-if="builder.videos.length > 0">
-                        <div class="space-y-2 pt-1">
-                            <template x-for="(vid, idx) in builder.videos" :key="vid._uid">
-                                <div class="p-3 bg-white rounded-xl border border-rose-200 flex flex-col sm:flex-row sm:items-start gap-3 shadow-sm">
-                                    <div class="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
-                                        <div class="w-10 h-10 rounded-xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 sm:mt-4">
-                                            <i class="fa-brands fa-youtube text-lg"></i>
-                                        </div>
-                                        <button type="button" @click="builder.videos.splice(idx, 1)"
-                                                class="sm:hidden inline-flex items-center gap-1 text-red-600 bg-red-50 px-2.5 py-1.5 rounded-lg text-[11px] font-bold">
-                                            <i class="fa-solid fa-trash-can"></i> Quitar
-                                        </button>
-                                    </div>
-
-                                    <div class="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-12 gap-2">
-                                        <div class="md:col-span-6">
-                                            <label class="block text-[10px] font-bold uppercase text-rose-900 mb-1">
-                                                Título / Ubicación en el módulo
-                                            </label>
-                                            <input type="text" x-model="vid.title"
-                                                   placeholder="Ej. Video principal, Testimonio #1..."
-                                                   class="w-full rounded-lg border-gray-300 text-xs focus:border-rose-500 focus:ring-rose-500">
-                                        </div>
-                                        <div class="md:col-span-6">
-                                            <label class="block text-[10px] font-bold uppercase text-gray-500 mb-1">
-                                                URL del video (YouTube)
-                                            </label>
-                                            <input type="url" x-model="vid.url"
-                                                   placeholder="https://www.youtube.com/watch?v=..."
-                                                   class="w-full rounded-lg border-gray-300 text-xs font-mono text-gray-600 focus:border-rose-500 focus:ring-rose-500">
-                                        </div>
-                                    </div>
-
-                                    <button type="button" @click="builder.videos.splice(idx, 1)"
-                                            class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition shrink-0 sm:mt-5"
-                                            title="Quitar video">
-                                        <i class="fa-solid fa-trash-can text-xs"></i>
-                                    </button>
-                                </div>
-                            </template>
-                        </div>
-                    </template>
+                    <textarea x-model="builder.fields.extra_notes" rows="2"
+                              placeholder="Ej. Usa fondo morado oscuro, botones en color lila con texto negro, o agrega un badge de 'Más solicitado'..."
+                              class="w-full rounded-xl border-amber-300 bg-white text-xs"></textarea>
                 </div>
 
                 <template x-if="errorMsg">
                     <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700" x-text="errorMsg"></div>
                 </template>
 
-                <div class="flex flex-wrap justify-end gap-3 pt-2 border-t border-gray-100">
+                <div class="flex justify-end gap-3 pt-2 border-t border-gray-100">
                     <button type="button" @click="modalOpen = false" :disabled="loading"
                             class="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition">
                         Cancelar
                     </button>
                     <button type="button" @click="generateSingleModule()" :disabled="loading"
-                            class="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-xs font-black rounded-xl shadow-lg transition flex items-center gap-2">
+                            class="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 text-white text-xs font-black rounded-xl shadow-lg transition flex items-center gap-2">
                         <i class="fa-solid fa-spinner fa-spin" x-show="loading"></i>
                         <i class="fa-solid fa-wand-magic-sparkles" x-show="!loading"></i>
                         <span x-text="loading ? 'Diseñando Módulo con Gemini...' : 'Generar e Insertar Módulo'"></span>
@@ -784,9 +1201,9 @@
              ===================================================================== -->
         <div x-show="iconPickerOpen" style="display: none;"
              @click.self.stop="iconPickerOpen = false"
-             class="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+             class="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
             <div @click.stop
-                 class="bg-white rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[90dvh] flex flex-col p-4 sm:p-6 shadow-2xl border border-gray-200 space-y-4">
+                 class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-gray-200 space-y-4">
                 <div class="flex items-center justify-between border-b border-gray-100 pb-3">
                     <div>
                         <h4 class="text-sm font-black uppercase text-gray-900">Elegir Ícono FontAwesome</h4>
@@ -797,8 +1214,8 @@
                     </button>
                 </div>
 
-                <div class="flex flex-col sm:flex-row gap-2">
-                    <input type="text" x-model="customIconInput" placeholder="Ej: fa-solid fa-dog"
+                <div class="flex gap-2">
+                    <input type="text" x-model="customIconInput" placeholder="Ej. fa-solid fa-dog"
                            class="flex-1 rounded-xl border-gray-300 text-xs font-mono">
                     <button type="button" @click.stop="applyPickedIcon(customIconInput)"
                             class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl">
@@ -806,7 +1223,7 @@
                     </button>
                 </div>
 
-                <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2 overflow-y-auto p-1">
+                <div class="grid grid-cols-6 sm:grid-cols-8 gap-2 max-h-72 overflow-y-auto p-1">
                     <template x-for="icClass in iconCatalog" :key="icClass">
                         <button type="button" @click.stop="applyPickedIcon(icClass)"
                                 class="p-3 rounded-xl border border-gray-200 hover:border-indigo-600 hover:bg-indigo-50 flex flex-col items-center gap-1.5 transition group">
@@ -837,13 +1254,20 @@
                         <p x-show="mediaPickerType === 'refine'" class="text-[11px] text-gray-500">
                             Marca una o varias imágenes para adjuntarlas al ajuste con IA y pulsa Listo.
                         </p>
+                        <p x-show="mediaPickerType === 'refine_replace'" class="text-[11px] text-gray-500">
+                            Elige la imagen que reemplazará a la seleccionada.
+                        </p>
                     </div>
-                    <button type="button" @click.stop="mediaPickerOpen = false"
-                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition">
-                        Listo
-                        <span x-show="mediaPickerType === 'image'" x-text="'(' + builder.images.length + ')'"></span>
-                        <span x-show="mediaPickerType === 'refine'" x-text="'(' + currentRefineImagesCount() + ')'"></span>
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <input type="text" x-model="mediaSearch" placeholder="Buscar..."
+                               class="w-36 sm:w-44 px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none">
+                        <button type="button" @click.stop="mediaPickerOpen = false"
+                                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shrink-0">
+                            Listo
+                            <span x-show="mediaPickerType === 'image'" x-text="'(' + builder.images.length + ')'"></span>
+                            <span x-show="mediaPickerType === 'refine'" x-text="'(' + currentRefineImagesCount() + ')'"></span>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="flex-1 overflow-y-auto p-3 sm:p-6 bg-gray-50/40">
@@ -881,10 +1305,9 @@
                 </div>
             </div>
         </div>
-
     </div>
 
-    <?php if (! $__env->hasRenderedOnce('04eacb42-6a59-472e-b71a-f93ec0812670')): $__env->markAsRenderedOnce('04eacb42-6a59-472e-b71a-f93ec0812670'); ?>
+    <?php if (! $__env->hasRenderedOnce('7025a6e7-41c3-4d33-ad6c-b6f385763876')): $__env->markAsRenderedOnce('7025a6e7-41c3-4d33-ad6c-b6f385763876'); ?>
     <script>
     function modularPageBuilder(defaultModel) {
         return {
@@ -894,18 +1317,18 @@
             modalOpen: false,
             loading: false,
             errorMsg: '',
+            toastMsg: '',
             replaceIndex: null,
 
-            newBuilderImageUrl: '',
-            newBuilderImageNote: '',
-            newBuilderVideoUrl: '',
-            newBuilderVideoTitle: '',
+            newBuilderImgUrl: '',
+            newBuilderVidUrl: '',
 
             mediaPickerOpen: false,
             mediaPickerType: 'image',
             mediaTargetIndex: null,
             mediaTargetSubIndex: null,
             mediaLibraryList: [],
+            mediaSearch: '',
 
             iconPickerOpen: false,
             customIconInput: 'fa-solid fa-dog',
@@ -923,59 +1346,86 @@
                 'fa-solid fa-truck-fast', 'fa-solid fa-clock', 'fa-solid fa-star', 'fa-solid fa-thumbs-up'
             ],
 
+            previewSingleModule(idx) {
+                const list = this.modules.map((m, i) => ({
+                    title: m.title || `Bloque #${i + 1}`,
+                    html: m.html || ''
+                }));
+                window.dispatchEvent(new CustomEvent('open-module-preview', {
+                    detail: {
+                        scope: 'single',
+                        index: idx,
+                        items: list
+                    }
+                }));
+            },
+
+            previewAllModules() {
+                const list = this.modules.map((m, i) => ({
+                    title: m.title || `Bloque #${i + 1}`,
+                    html: m.html || ''
+                }));
+                window.dispatchEvent(new CustomEvent('open-module-preview', {
+                    detail: {
+                        scope: 'all',
+                        index: 0,
+                        items: list
+                    }
+                }));
+            },
+
             catalogGroups: [
-                { key: 'hero', label: 'Módulo Hero', icon: 'fa-panorama' },
-                { key: 'services', label: 'Tarjetas / Servicios', icon: 'fa-table-cells-large' },
-                { key: 'corporate_info', label: 'Informativo / Misión', icon: 'fa-building-shield' },
-                { key: 'pricing', label: 'Precios y Planes', icon: 'fa-tags' },
-                { key: 'steps', label: 'Proceso / Pasos', icon: 'fa-route' },
-                { key: 'interactive_trust', label: 'FAQ / Testimonios', icon: 'fa-comments' },
-                { key: 'contact', label: 'Contacto / CRM', icon: 'fa-paper-plane' },
-                { key: 'custom_free', label: '✨ Módulo Libre', icon: 'fa-wand-magic-sparkles' },
+                { key: 'hero', label: 'Hero', icon: 'fa-panorama' },
+                { key: 'corporate_info', label: 'Informativo', icon: 'fa-building-shield' },
+                { key: 'pricing', label: 'Precios', icon: 'fa-tags' },
+                { key: 'services', label: 'Tarjetas / Serv.', icon: 'fa-briefcase' },
+                { key: 'steps', label: 'Proceso', icon: 'fa-route' },
+                { key: 'interactive_trust', label: 'FAQ / Reseñas', icon: 'fa-comments' },
+                { key: 'contact', label: 'Contacto CRM', icon: 'fa-paper-plane' },
+                { key: 'custom_free', label: 'Libre', icon: 'fa-wand-sparkles' }
             ],
 
             variantsByGroup: {
                 hero: [
-                    { key: 'hero_split', title: 'Hero Split (2 Columnas)', desc: 'Propuesta de valor y botones a la izquierda; composición visual a la derecha.' },
-                    { key: 'hero_slider', title: 'Hero Slider / Carrusel (Alpine.js)', desc: 'Banner de ancho completo con múltiples diapositivas interactivas.' },
-                    { key: 'hero_video', title: 'Hero con Video de Fondo', desc: 'Video en bucle con overlay de contraste y titular centrado.' },
-                    { key: 'hero_editorial', title: 'Hero Tipográfico / Editorial', desc: 'Diseño centrado minimalista con badge superior y titular monumental.' },
-                ],
-                services: [
-                    { key: 'cards_centered_clean', title: 'Tarjetas Centradas con Círculo y Botón (Estilo Captura)', desc: 'Título centrado arriba y tarjetas blancas con ícono/foto circular, descripción y botón individual (ej. Ver más).' },
-                    { key: 'services_grid', title: 'Cuadrícula Moderna Alineada a la Izquierda', desc: 'Tarjetas de servicios o características con ícono o fotografía superior y enlace.' },
-                    { key: 'split_feature_block', title: 'Bloque Genérico Dividido 50/50 (Imagen + Texto)', desc: 'Imagen grande a un lado y explicación detallada con puntos clave y botón al otro.' },
-                    { key: 'services_tabs', title: 'Pestañas Interactivas por Categoría (Tabs)', desc: 'Navegación por pestañas con Alpine.js sin recargar la página.' },
+                    { key: 'hero_split', title: 'Hero Split (2 Columnas)', desc: 'Propuesta de valor y botones a la izquierda; visual a la derecha.' },
+                    { key: 'hero_slider', title: 'Hero Slider / Carrusel', desc: 'Banner con múltiples diapositivas interactivas en Alpine.js.' },
+                    { key: 'hero_video', title: 'Hero con Video de Fondo', desc: 'Video MP4 en bucle con overlay de contraste y titular.' },
+                    { key: 'hero_editorial', title: 'Hero Tipográfico / Editorial', desc: 'Diseño centrado minimalista con badge y titular grande.' }
                 ],
                 corporate_info: [
-                    { key: 'info_cards_duales', title: 'Tarjetas Institucionales', desc: 'Quiénes Somos junto con tarjetas para Misión, Visión y Valores.' },
-                    { key: 'info_editorial_imagen', title: 'Diseño Editorial Asimétrico', desc: 'Narrativa corporativa a un lado y bloque visual con trayectoria al otro.' },
-                    { key: 'info_bento_corporativo', title: 'Bento Grid Corporativo', desc: 'Mosaico moderno combinando tarjetas claras y oscuras.' },
+                    { key: 'info_cards_duales', title: 'Tarjetas Institucionales', desc: 'Quiénes Somos junto con Misión, Visión y Valores.' },
+                    { key: 'info_editorial_imagen', title: 'Diseño Editorial Asimétrico', desc: 'Narrativa corporativa a un lado y bloque visual al otro.' },
+                    { key: 'info_bento_corporativo', title: 'Bento Grid Corporativo', desc: 'Mosaico moderno combinando tarjetas claras y oscuras.' }
                 ],
                 pricing: [
-                    { key: 'pricing_columns', title: 'Columnas de Planes / Paquetes', desc: 'Tarjetas verticales comparativas con paquete destacado.' },
-                    { key: 'pricing_switch', title: 'Tarjetas con Switch Interactivo', desc: 'Alternador entre dos modalidades de contratación.' },
-                    { key: 'pricing_menu_list', title: 'Catálogo / Menú de Tarifas', desc: 'Lista estructurada de servicios con su precio y detalle.' },
+                    { key: 'pricing_columns', title: 'Columnas de Planes', desc: 'Tarjetas verticales comparativas con paquete destacado.' },
+                    { key: 'pricing_switch', title: 'Tarjetas con Switch', desc: 'Alternador entre dos modalidades de contratación.' },
+                    { key: 'pricing_menu_list', title: 'Catálogo de Tarifas', desc: 'Lista estructurada con precio y detalle.' }
+                ],
+                services: [
+                    { key: 'services_circle_cards', title: 'Tarjetas Centradas con Círculo y Botón', desc: 'Ícono o foto circular centrada, título, descripción y botón (ej. Ver más).' },
+                    { key: 'services_grid', title: 'Cuadrícula de Servicios (Grid)', desc: 'Tarjetas modernas con ícono o fotografía superior.' },
+                    { key: 'services_tabs', title: 'Pestañas Interactivas', desc: 'Navegación por categorías con Alpine.js sin recargar.' }
                 ],
                 steps: [
-                    { key: 'steps_timeline', title: 'Ruta Paso a Paso (Timeline)', desc: 'Bloques conectados (01, 02, 03...) explicando el proceso.' },
+                    { key: 'steps_timeline', title: 'Ruta Paso a Paso', desc: 'Bloques conectados (01, 02, 03...) explicando el proceso.' }
                 ],
                 interactive_trust: [
-                    { key: 'faq_accordion', title: 'Acordeón de Preguntas Frecuentes', desc: 'Desplegable interactivo en Alpine.js.' },
-                    { key: 'social_proof', title: 'Prueba Social y Testimonios', desc: 'Tarjetas de reseñas con estrellas y cliente verificado.' },
+                    { key: 'faq_accordion', title: 'Acordeón FAQ (x-collapse)', desc: 'Desplegable interactivo en Alpine.js.' },
+                    { key: 'social_proof', title: 'Prueba Social / Testimonios', desc: 'Reseñas con estrellas y cliente.' }
                 ],
                 contact: [
-                    { key: 'contact_crm', title: 'Contacto Integrado al CRM + Turnstile', desc: 'Teléfonos/redes reales a la izquierda y formulario con Turnstile a la derecha.' },
-                    { key: 'cta_banner', title: 'Banner de Cierre de Conversión', desc: 'Franja final con botones directos a tu WhatsApp.' },
+                    { key: 'contact_crm', title: 'Contacto CRM + Turnstile', desc: 'Canales reales a la izquierda y formulario conectado al CRM.' },
+                    { key: 'cta_banner', title: 'Banner de Cierre', desc: 'Franja final con botones directos a WhatsApp.' }
                 ],
                 custom_free: [
-                    { key: 'free_custom_section', title: 'Módulo Abierto a Medida', desc: 'Construido libremente según tu explicación.' },
-                ],
+                    { key: 'custom_free_block', title: 'Explicación Abierta', desc: 'Describe libremente el diseño y funcionalidad del bloque.' }
+                ]
             },
 
             builder: {
                 group: 'services',
-                variant: 'cards_centered_clean',
+                variant: 'services_circle_cards',
                 model: defaultModel,
                 images: [],
                 videos: [],
@@ -995,27 +1445,30 @@
                     stats_values: '',
                     section_title: '',
                     section_subtitle: '',
-                    free_prompt: '',
-                    extra_instructions: '',
+                    button_text: 'Ver más',
+                    notes: '',
+                    free_description: '',
+                    bg_preference: 'auto',
+                    extra_notes: ''
                 },
                 pricingItems: [
                     { name: '', price: '', desc: '', cta: 'Solicitar', featured: false },
-                    { name: '', price: '', desc: '', cta: 'Contratar', featured: true },
+                    { name: '', price: '', desc: '', cta: 'Contratar', featured: true }
                 ],
                 genericItems: [
-                    { title: '', desc: '', cta: 'Ver más', icon: 'fa-solid fa-dog', image: '' },
-                    { title: '', desc: '', cta: 'Ver más', icon: 'fa-solid fa-paw', image: '' },
-                    { title: '', desc: '', cta: 'Ver más', icon: 'fa-solid fa-bone', image: '' },
-                    { title: '', desc: '', cta: 'Ver más', icon: 'fa-solid fa-shield-dog', image: '' },
+                    { title: '', desc: '', icon: 'fa-solid fa-star', image: '' },
+                    { title: '', desc: '', icon: 'fa-solid fa-bolt', image: '' },
+                    { title: '', desc: '', icon: 'fa-solid fa-shield-halved', image: '' }
                 ]
             },
 
-            makeUid(prefix) {
-                return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-            },
-
             init() {
-                const rawInitial = JSON.parse(this.$refs.initialPageContent.textContent || '""') || '';
+                let rawInitial = '';
+                try {
+                    rawInitial = JSON.parse(this.$refs.initialPageContent.textContent || '""') || '';
+                } catch (e) {
+                    rawInitial = '';
+                }
                 this.$refs.rawTextarea.value = rawInitial;
                 this.parseHtmlIntoModules(rawInitial);
 
@@ -1048,6 +1501,23 @@
                 });
             },
 
+            flashToast(msg) {
+                this.toastMsg = msg;
+                setTimeout(() => { this.toastMsg = ''; }, 5500);
+            },
+
+            nowTimeLabel() {
+                try {
+                    return new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+                } catch (e) {
+                    return '';
+                }
+            },
+
+            makeUid(prefix) {
+                return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+            },
+
             switchMode(mode) {
                 if (this.viewMode === mode) return;
                 if (mode === 'raw') {
@@ -1068,26 +1538,20 @@
                     return;
                 }
 
-                const regex = /<!--\s*\[MODULO:\s*(\{.*?\})\]\s*-->([\s\S]*?)<!--\s*\[\/MODULO\]\s*-->/g;
+                // 1. Priorizar etiquetas explícitas <!-- [MODULO: {...}] --> ... <!-- [/MODULO] -->
+                const modRegex = /<!--\s*\[MODULO:\s*(\{.*?\})\s*\]\s*-->([\s\S]*?)<!--\s*\[\/MODULO\]\s*-->/g;
                 const found = [];
                 let match;
-                while ((match = regex.exec(clean)) !== null) {
+                while ((match = modRegex.exec(clean)) !== null) {
                     let meta = {};
                     try { meta = JSON.parse(match[1]); } catch (e) {}
-                    found.push({
-                        id: 'mod_' + Math.random().toString(36).substr(2, 9),
-                        group: meta.group || 'custom',
-                        variant: meta.variant || 'custom',
-                        title: meta.title || 'Sección',
-                        bg: meta.bg || 'light',
-                        html: match[2].trim(),
-                        showCode: false,
-                        showRefine: false,
-                        showVisuals: false,
-                        refinePrompt: '',
-                        refineImages: [],
-                        refining: false,
-                    });
+                    found.push(this.createModuleObject(
+                        match[2].trim(),
+                        meta.group || 'custom_free',
+                        meta.variant || 'custom_free_block',
+                        meta.title || 'Sección',
+                        meta.bg || 'light'
+                    ));
                 }
 
                 if (found.length > 0) {
@@ -1095,44 +1559,155 @@
                     return;
                 }
 
-                const sectionRegex = /<section[\s\S]*?<\/section>/gi;
-                const sections = clean.match(sectionRegex);
-                if (sections && sections.length > 0) {
-                    this.modules = sections.map((secHtml, i) => {
+                // 2. Fallback: separación consciente de <section> anidadas
+                const sectionChunks = [];
+                const tokenRx = /<!--[\s\S]*?-->|<section\b[^>]*>|<\/section\s*>/gi;
+                let depth = 0;
+                let start = -1;
+                let tok;
+                while ((tok = tokenRx.exec(clean)) !== null) {
+                    const t = tok[0];
+                    if (t.startsWith('<!--')) continue;
+                    if (/^<section\b/i.test(t)) {
+                        if (depth === 0) start = tok.index;
+                        depth++;
+                    } else if (/^<\/section/i.test(t) && depth > 0) {
+                        depth--;
+                        if (depth === 0 && start !== -1) {
+                            sectionChunks.push(clean.slice(start, tok.index + t.length).trim());
+                            start = -1;
+                        }
+                    }
+                }
+
+                if (sectionChunks.length > 0) {
+                    this.modules = sectionChunks.map((secHtml, i) => {
                         const isDark = /bg-(slate-9|gray-9|zinc-9|brandDark|black)/.test(secHtml);
                         const hMatch = secHtml.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i);
-                        const cleanTitle = hMatch ? hMatch[1].replace(/<[^>]+>/g, '').trim().slice(0, 42) : `Sección #${i + 1}`;
-                        return {
-                            id: 'mod_' + Math.random().toString(36).substr(2, 9),
-                            group: i === 0 ? 'hero' : 'services',
-                            variant: i === 0 ? 'hero_split' : 'cards_centered_clean',
-                            title: cleanTitle || `Sección #${i + 1}`,
-                            bg: isDark ? 'dark' : 'light',
-                            html: secHtml.trim(),
-                            showCode: false,
-                            showRefine: false,
-                            showVisuals: false,
-                            refinePrompt: '',
-                            refineImages: [],
-                            refining: false,
-                        };
+                        const cleanTitle = hMatch
+                            ? hMatch[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 44)
+                            : `Sección #${i + 1}`;
+                        return this.createModuleObject(
+                            secHtml,
+                            i === 0 ? 'hero' : 'custom_free',
+                            i === 0 ? 'hero_split' : 'custom_free_block',
+                            cleanTitle || `Sección #${i + 1}`,
+                            isDark ? 'dark' : 'light'
+                        );
                     });
                 } else {
-                    this.modules = [{
-                        id: 'mod_' + Math.random().toString(36).substr(2, 9),
-                        group: 'custom',
-                        variant: 'custom',
-                        title: 'Contenido Principal',
-                        bg: 'light',
-                        html: clean,
-                        showCode: false,
-                        showRefine: false,
-                        showVisuals: false,
-                        refinePrompt: '',
-                        refineImages: [],
-                        refining: false,
-                    }];
+                    this.modules = [
+                        this.createModuleObject(clean, 'custom_free', 'custom_free_block', 'Contenido Principal', 'light')
+                    ];
                 }
+            },
+
+            createModuleObject(html, group, variant, title, bg) {
+                return {
+                    id: this.makeUid('mod'),
+                    group: group || 'custom_free',
+                    variant: variant || 'custom_free_block',
+                    title: title || 'Sección',
+                    bg: bg === 'dark' ? 'dark' : 'light',
+                    html: (html || '').trim(),
+                    history: [],
+                    showHistory: false,
+                    showCode: false,
+                    showRefine: false,
+                    showVisuals: false,
+                    refineLabel: '',
+                    refinePrompt: '',
+                    refineModel: defaultModel,
+                    refineImages: [],
+                    refineShowDetectedImgs: false,
+                    refineDetectedImages: [],
+                    refineOpts: {
+                        keepDesign: true,
+                        keepColors: true,
+                        keepAlpine: true,
+                        keepForms: true
+                    },
+                    refining: false
+                };
+            },
+
+            saveModuleSnapshot(idx, label) {
+                const mod = this.modules[idx];
+                if (!mod) return;
+                if (!Array.isArray(mod.history)) mod.history = [];
+                mod.history.unshift({
+                    uid: this.makeUid('snap'),
+                    label: label || 'Versión guardada',
+                    at: this.nowTimeLabel(),
+                    title: mod.title,
+                    group: mod.group,
+                    variant: mod.variant,
+                    bg: mod.bg,
+                    html: mod.html
+                });
+                if (mod.history.length > 10) mod.history.pop();
+            },
+
+            restoreModuleVersion(modIdx, histIdx) {
+                const mod = this.modules[modIdx];
+                if (!mod || !mod.history || !mod.history[histIdx]) return;
+
+                const snap = mod.history[histIdx];
+                const currentBackup = {
+                    uid: this.makeUid('snap'),
+                    label: 'Antes de restaurar',
+                    at: this.nowTimeLabel(),
+                    title: mod.title,
+                    group: mod.group,
+                    variant: mod.variant,
+                    bg: mod.bg,
+                    html: mod.html
+                };
+
+                mod.title = snap.title;
+                mod.group = snap.group;
+                mod.variant = snap.variant;
+                mod.bg = snap.bg;
+                mod.html = snap.html;
+
+                mod.history.splice(histIdx, 1);
+                mod.history.unshift(currentBackup);
+                if (mod.history.length > 10) mod.history.pop();
+
+                if (mod.showRefine) this.inspectRefineImages(modIdx);
+                this.syncModulesToRaw();
+                this.flashToast(`Módulo #${modIdx + 1} restaurado a "${snap.label}".`);
+            },
+
+            duplicateHistoryVersion(modIdx, histIdx) {
+                const mod = this.modules[modIdx];
+                if (!mod || !mod.history || !mod.history[histIdx]) return;
+                const snap = mod.history[histIdx];
+                const copy = this.createModuleObject(
+                    snap.html,
+                    snap.group,
+                    snap.variant,
+                    `${snap.title} (Versión anterior)`,
+                    snap.bg
+                );
+                this.modules.splice(modIdx + 1, 0, copy);
+                this.syncModulesToRaw();
+                this.flashToast(`Versión anterior duplicada en Módulo #${modIdx + 2} para comparar diseños.`);
+            },
+
+            duplicateModule(idx) {
+                const orig = this.modules[idx];
+                if (!orig) return;
+                const copy = this.createModuleObject(
+                    orig.html,
+                    orig.group,
+                    orig.variant,
+                    `${orig.title} (Copia)`,
+                    orig.bg
+                );
+                this.modules.splice(idx + 1, 0, copy);
+                this.syncModulesToRaw();
+                this.flashToast(`Módulo #${idx + 1} duplicado en #${idx + 2}. Puedes editar la copia y comparar ambos diseños.`);
             },
 
             syncModulesToRaw() {
@@ -1144,7 +1719,7 @@
                         bg: m.bg
                     });
                     return `<!-- [MODULO: ${meta}] -->\n${m.html.trim()}\n<!-- [/MODULO] -->`;
-                }).join("\n\n");
+                }).join('\n\n');
 
                 this.$refs.rawTextarea.value = assembled;
                 if (this.cmInstance) {
@@ -1152,21 +1727,105 @@
                 }
             },
 
+            applyExternalModuleHtml(detail) {
+                if (!detail || detail.sourceKey !== 'modular') return;
+                const idx = detail.index;
+                if (typeof idx !== 'number' || !this.modules[idx]) return;
+
+                this.saveModuleSnapshot(idx, 'Antes de Prompt de Ajuste');
+                this.modules[idx].html = (detail.cleanHtml || detail.html || '').trim();
+                if (this.modules[idx].showRefine) this.inspectRefineImages(idx);
+                this.syncModulesToRaw();
+                this.flashToast(`Módulo #${idx + 1} actualizado (versión previa guardada en Historial). Recuerda guardar la página.`);
+            },
+
             toggleVisualInspector(idx) {
                 this.modules[idx].showVisuals = !this.modules[idx].showVisuals;
+            },
+
+            toggleRefinePanel(idx) {
+                const mod = this.modules[idx];
+                mod.showRefine = !mod.showRefine;
+                if (mod.showRefine) {
+                    this.inspectRefineImages(idx);
+                }
+            },
+
+            inspectRefineImages(idx) {
+                const mod = this.modules[idx];
+                if (!mod) return;
+                const detected = [];
+                try {
+                    const doc = new DOMParser().parseFromString(mod.html || '', 'text/html');
+                    Array.from(doc.querySelectorAll('img')).forEach((el, i) => {
+                        const src = (el.getAttribute('src') || '').trim();
+                        if (!src) return;
+                        detected.push({
+                            uid: this.makeUid('rimg_' + i),
+                            pos: i + 1,
+                            src,
+                            alt: (el.getAttribute('alt') || '').trim(),
+                            action: 'keep',
+                            newUrl: ''
+                        });
+                    });
+                } catch (e) {}
+                mod.refineDetectedImages = detected;
+            },
+
+            appendRefineChip(idx, snippet) {
+                const mod = this.modules[idx];
+                if (!mod) return;
+                const current = (mod.refinePrompt || '').trim();
+                mod.refinePrompt = current ? `${current}\n- ${snippet}` : `- ${snippet}`;
+            },
+
+            composeRefineInstruction(mod) {
+                if (!mod) return '';
+                const parts = [];
+                const label = (mod.refineLabel || '').trim();
+                if (label) parts.push(`TIPO DE MÓDULO: ${label}.`);
+
+                const userTxt = (mod.refinePrompt || '').trim();
+                if (userTxt) parts.push(userTxt);
+
+                const imgs = Array.isArray(mod.refineDetectedImages) ? mod.refineDetectedImages : [];
+                const reps = imgs.filter(i => i.action === 'replace' && (i.newUrl || '').trim());
+                const dels = imgs.filter(i => i.action === 'delete');
+
+                if (reps.length > 0) {
+                    parts.push('CAMBIAR IMÁGENES: ' + reps.map(i => `#${i.pos} "${i.src}" -> "${i.newUrl.trim()}"`).join(' | '));
+                }
+                if (dels.length > 0) {
+                    parts.push('ELIMINAR IMÁGENES (reajusta grid-cols sin dejar huecos): ' + dels.map(i => `#${i.pos} "${i.src}"`).join(' | '));
+                }
+
+                const opts = mod.refineOpts || {};
+                const rules = [];
+                if (opts.keepDesign) rules.push('mantén clases Tailwind, espaciados, bordes y estructura no mencionados');
+                if (opts.keepColors) rules.push('mantén paleta/alto contraste WCAG');
+                if (opts.keepAlpine) rules.push('conserva Alpine.js y plugins (x-collapse, x-trap, x-intersect, x-mask) + style="display:none"');
+                if (opts.keepForms && (mod.html.includes('<form') || mod.html.includes('sendWhatsAppMessage'))) {
+                    rules.push('preserva id del form, @submit.prevent="sendWhatsAppMessage($event)", honeypot website, names y cf-turnstile');
+                }
+                if (rules.length > 0) {
+                    parts.push('REGLAS: ' + rules.join('; ') + '.');
+                }
+
+                return parts.join('\n').trim();
             },
 
             extractIconsFromModule(html) {
                 const results = [];
                 const regex = /<i\s+[^>]*class=["']([^"']*fa-[^"']*)["'][^>]*><\/i>/gi;
                 let m;
-                while ((m = regex.exec(html)) !== null) {
+                while ((m = regex.exec(html || '')) !== null) {
                     const fullClass = m[1].trim();
                     const shortMatch = fullClass.match(/fa-([a-z0-9-]+)(?!.*fa-)/i);
                     results.push({
                         fullTag: m[0],
-                        fullClass: fullClass,
-                        shortName: shortMatch ? shortMatch[0] : fullClass,
+                        fullClass,
+                        shortName: shortMatch ? shortMatch[0] : fullClass
                     });
                 }
                 return results;
@@ -1191,6 +1850,7 @@
                     this.builder.genericItems[this.iconTargetContext.rowIdx].icon = newIconClass;
                 } else if (this.iconTargetContext.mode === 'module_swap') {
                     const { modIdx, iconIdx } = this.iconTargetContext;
+                    this.saveModuleSnapshot(modIdx, 'Antes de cambiar ícono');
                     let count = 0;
                     this.modules[modIdx].html = this.modules[modIdx].html.replace(
                         /<i\s+([^>]*?)class=["']([^"']*fa-[^"']*)["']([^>]*?)><\/i>/gi,
@@ -1217,10 +1877,27 @@
 
             async refineExistingModule(idx) {
                 const mod = this.modules[idx];
-                if (!mod.refinePrompt || !mod.refinePrompt.trim()) {
-                    alert('Escribe qué cambio deseas aplicar en este módulo.');
+                const imgs = Array.isArray(mod.refineDetectedImages) ? mod.refineDetectedImages : [];
+                const hasImgOps = imgs.some(i => (i.action === 'replace' && (i.newUrl || '').trim()) || i.action === 'delete');
+                const hasNewImgs = (mod.refineImages || []).length > 0;
+
+                if ((!mod.refinePrompt || !mod.refinePrompt.trim()) && !hasImgOps && !hasNewImgs) {
+                    alert('Describe qué cambio deseas aplicar o marca imágenes para cambiar/eliminar.');
                     return;
                 }
+
+                const composedInstruction = this.composeRefineInstruction(mod);
+                if (composedInstruction.length > 1500) {
+                    alert('La instrucción compuesta supera los 1,500 caracteres permitidos actualmente en el servidor. Resume un poco el texto o usa "Usar Prompt externo".');
+                    return;
+                }
+
+                const attachedImages = [...(mod.refineImages || [])];
+                imgs.forEach(i => {
+                    if (i.action === 'replace' && (i.newUrl || '').trim() && !attachedImages.includes(i.newUrl.trim())) {
+                        attachedImages.push(i.newUrl.trim());
+                    }
+                });
 
                 mod.refining = true;
                 try {
@@ -1233,23 +1910,30 @@
                         },
                         body: JSON.stringify({
                             current_html: mod.html,
-                            instruction: mod.refinePrompt,
-                            model: this.builder.model,
-                            selected_images: mod.refineImages || [],
+                            instruction: composedInstruction,
+                            model: mod.refineModel || this.builder.model,
+                            selected_images: attachedImages
                         })
                     });
 
                     const json = await res.json();
                     if (!res.ok || json.status === 'error') {
-                        alert(json.message || 'No se pudo ajustar el módulo.');
+                        if (res.status === 402 || json.wallet_empty) {
+                            alert((json.message || 'Saldo de IA insuficiente.') + '\n\nPuedes usar el botón "Prompt de Ajuste" para copiar el prompt hacia tu IA externa.');
+                        } else {
+                            alert(json.message || 'No se pudo ajustar el módulo.');
+                        }
                         return;
                     }
 
+                    this.saveModuleSnapshot(idx, 'Antes de Ajuste con IA');
                     mod.html = json.data.html;
                     mod.refinePrompt = '';
                     mod.refineImages = [];
                     mod.showRefine = false;
+                    this.inspectRefineImages(idx);
                     this.syncModulesToRaw();
+                    this.flashToast(`Módulo #${idx + 1} ajustado con IA (versión anterior guardada en Historial).`);
                 } catch (e) {
                     alert('Error de conexión al ajustar el módulo.');
                 } finally {
@@ -1278,20 +1962,15 @@
             },
 
             addEmptyManualBlock() {
-                this.modules.push({
-                    id: 'mod_' + Math.random().toString(36).substr(2, 9),
-                    group: 'custom',
-                    variant: 'custom',
-                    title: 'Bloque HTML Personalizado',
-                    bg: 'light',
-                    html: '<section class="py-16 bg-white">\n    <div class="max-w-7xl mx-auto px-4">\n        <!-- Tu código aquí -->\n    </div>\n</section>',
-                    showCode: true,
-                    showRefine: false,
-                    showVisuals: false,
-                    refinePrompt: '',
-                    refineImages: [],
-                    refining: false,
-                });
+                const newMod = this.createModuleObject(
+                    '<section class="py-16 bg-white">\n    <div class="max-w-7xl mx-auto px-4">\n        <!-- Tu código aquí -->\n    </div>\n</section>',
+                    'custom_free',
+                    'custom_free_block',
+                    'Bloque HTML Personalizado',
+                    'light'
+                );
+                newMod.showCode = true;
+                this.modules.push(newMod);
                 this.syncModulesToRaw();
             },
 
@@ -1319,24 +1998,36 @@
                 this.builder.pricingItems.push({ name: '', price: '', desc: '', cta: 'Contratar', featured: false });
             },
 
+            addBuilderImage() {
+                const url = (this.newBuilderImgUrl || '').trim();
+                if (!url) return;
+                if (!this.builder.images.some(i => i.url === url)) {
+                    this.builder.images.push({ _uid: this.makeUid('bimg'), url, note: '' });
+                }
+                this.newBuilderImgUrl = '';
+            },
+
+            addBuilderVideo() {
+                const url = (this.newBuilderVidUrl || '').trim();
+                if (!url) return;
+                this.builder.videos.push({ _uid: this.makeUid('bvid'), url, title: '' });
+                this.newBuilderVidUrl = '';
+            },
+
             openAddModal(replaceIdx = null) {
                 this.replaceIndex = replaceIdx;
                 this.errorMsg = '';
-                if (this.builder.group === 'custom_free') {
+                if (replaceIdx === null && this.builder.group === 'custom_free') {
                     this.selectGroup('services');
                 }
                 this.modalOpen = true;
             },
 
-            openFreeModuleModal() {
+            openFreeModal() {
                 this.replaceIndex = null;
                 this.errorMsg = '';
                 this.selectGroup('custom_free');
                 this.modalOpen = true;
-            },
-
-            isBuilderImageSelected(url) {
-                return this.builder.images.some(i => (i.url || '').trim() === url);
             },
 
             currentRefineImagesCount() {
@@ -1346,7 +2037,7 @@
 
             isMediaItemSelected(url) {
                 if (this.mediaPickerType === 'image') {
-                    return this.isBuilderImageSelected(url);
+                    return this.builder.images.some(i => i.url === url);
                 }
                 if (this.mediaPickerType === 'refine' && this.mediaTargetIndex !== null && this.modules[this.mediaTargetIndex]) {
                     return (this.modules[this.mediaTargetIndex].refineImages || []).includes(url);
@@ -1354,42 +2045,18 @@
                 return false;
             },
 
-            addBuilderImage(url, note) {
-                const clean = (url || '').trim();
-                if (!clean) return;
-                if (!this.builder.images.some(i => (i.url || '').trim() === clean)) {
-                    this.builder.images.push({
-                        _uid: this.makeUid('mimg'),
-                        url: clean,
-                        note: (note || '').trim()
-                    });
-                }
-                this.newBuilderImageUrl = '';
-                this.newBuilderImageNote = '';
-            },
-
-            addBuilderVideo() {
-                const clean = (this.newBuilderVideoUrl || '').trim();
-                if (!clean) return;
-                this.builder.videos.push({
-                    _uid: this.makeUid('mvid'),
-                    url: clean,
-                    title: (this.newBuilderVideoTitle || '').trim()
-                });
-                this.newBuilderVideoUrl = '';
-                this.newBuilderVideoTitle = '';
-            },
-
             async openMediaPicker(type, targetIdx = null, subIdx = null) {
                 this.mediaPickerType = type;
                 this.mediaTargetIndex = targetIdx;
                 this.mediaTargetSubIndex = subIdx;
+                this.mediaSearch = '';
                 this.mediaPickerOpen = true;
 
                 if (this.mediaLibraryList.length === 0) {
                     try {
                         const res = await fetch("<?php echo e(route('admin.media.api')); ?>");
-                        this.mediaLibraryList = await res.json();
+                        const data = await res.json();
+                        this.mediaLibraryList = Array.isArray(data) ? data : [];
                     } catch (e) {
                         console.error('Error cargando multimedia:', e);
                     }
@@ -1397,10 +2064,14 @@
             },
 
             filteredMediaItems() {
-                if (this.mediaPickerType === 'video') {
-                    return this.mediaLibraryList.filter(i => !i.is_image || /\.(mp4|webm|mov)$/i.test(i.url));
+                const q = (this.mediaSearch || '').trim().toLowerCase();
+                let list = this.mediaPickerType === 'video'
+                    ? this.mediaLibraryList.filter(i => !i.is_image || /\.(mp4|webm|mov)$/i.test(i.url))
+                    : this.mediaLibraryList.filter(i => i.is_image);
+                if (q) {
+                    list = list.filter(i => (i.name || '').toLowerCase().includes(q) || (i.url || '').toLowerCase().includes(q));
                 }
-                return this.mediaLibraryList.filter(i => i.is_image);
+                return list;
             },
 
             pickMediaItem(url) {
@@ -1411,25 +2082,39 @@
                     this.builder.genericItems[this.mediaTargetIndex].image = url;
                     this.builder.fields.visual_style = 'images';
                     this.mediaPickerOpen = false;
+                } else if (this.mediaPickerType === 'refine_replace' && this.mediaTargetIndex !== null && this.mediaTargetSubIndex !== null) {
+                    const mod = this.modules[this.mediaTargetIndex];
+                    if (mod && mod.refineDetectedImages && mod.refineDetectedImages[this.mediaTargetSubIndex]) {
+                        mod.refineDetectedImages[this.mediaTargetSubIndex].newUrl = url;
+                        mod.refineDetectedImages[this.mediaTargetSubIndex].action = 'replace';
+                    }
+                    this.mediaPickerOpen = false;
                 } else if (this.mediaPickerType === 'refine' && this.mediaTargetIndex !== null) {
                     const mod = this.modules[this.mediaTargetIndex];
                     if (!mod.refineImages) mod.refineImages = [];
-                    const existingIdx = mod.refineImages.indexOf(url);
-                    if (existingIdx > -1) {
-                        mod.refineImages.splice(existingIdx, 1);
+                    const existIdx = mod.refineImages.indexOf(url);
+                    if (existIdx > -1) {
+                        mod.refineImages.splice(existIdx, 1);
                     } else {
                         mod.refineImages.push(url);
                     }
+                } else if (this.mediaPickerType === 'raw_insert') {
+                    if (this.cmInstance) {
+                        this.cmInstance.replaceSelection(url);
+                        this.cmInstance.focus();
+                    }
+                    this.mediaPickerOpen = false;
                 } else if (this.mediaPickerType === 'swap_icon_to_img' && this.mediaTargetIndex !== null) {
                     const modIdx = this.mediaTargetIndex;
                     const iconIdx = this.mediaTargetSubIndex;
+                    this.saveModuleSnapshot(modIdx, 'Antes de cambiar ícono por foto');
                     let count = 0;
                     this.modules[modIdx].html = this.modules[modIdx].html.replace(
                         /<i\s+[^>]*class=["'][^"']*fa-[^"']*["'][^>]*><\/i>/gi,
                         (fullMatch) => {
                             if (count === iconIdx) {
                                 count++;
-                                return `<img src="${url}" alt="Imagen de tarjeta" class="w-16 h-16 rounded-full object-cover shadow-sm mx-auto">`;
+                                return `<img src="${url}" alt="Imagen de sección" class="w-16 h-16 rounded-full object-cover shadow-sm">`;
                             }
                             count++;
                             return fullMatch;
@@ -1438,25 +2123,36 @@
                     this.syncModulesToRaw();
                     this.mediaPickerOpen = false;
                 } else {
-                    const idx = this.builder.images.findIndex(i => (i.url || '').trim() === url);
+                    const idx = this.builder.images.findIndex(i => i.url === url);
                     if (idx > -1) {
                         this.builder.images.splice(idx, 1);
                     } else {
-                        this.addBuilderImage(url, '');
+                        this.builder.images.push({ _uid: this.makeUid('bimg'), url, note: '' });
                     }
                 }
             },
 
             formatRawEditor() {
                 if (this.cmInstance && typeof html_beautify === 'function') {
-                    const formatted = html_beautify(this.cmInstance.getValue(), { indent_size: 4 });
+                    const formatted = html_beautify(this.cmInstance.getValue(), {
+                        indent_size: 4,
+                        indent_char: ' ',
+                        max_preserve_newlines: 2,
+                        preserve_newlines: true,
+                        unformatted: ['script', 'style', 'code', 'span', 'a', 'textarea'],
+                        wrap_line_length: 0
+                    });
+                    const cursor = this.cmInstance.getCursor();
                     this.cmInstance.setValue(formatted);
+                    this.cmInstance.setCursor(cursor);
+                    return;
                 }
+                window.dispatchEvent(new CustomEvent('format-code-page'));
             },
 
             async generateSingleModule() {
-                if (this.builder.group === 'custom_free' && !this.builder.fields.free_prompt.trim()) {
-                    this.errorMsg = 'Por favor describe qué quieres que la IA diseñe en el Módulo Abierto.';
+                if (this.builder.group === 'custom_free' && !(this.builder.fields.free_description || '').trim()) {
+                    this.errorMsg = 'Describe con tus palabras qué módulo deseas generar.';
                     return;
                 }
 
@@ -1480,13 +2176,13 @@
                     itemsPayload = this.builder.genericItems.filter(i => i.title.trim() !== '');
                 }
 
-                const validImages = this.builder.images
-                    .map(i => ({ url: (i.url || '').trim(), note: (i.note || '').trim() }))
-                    .filter(i => i.url !== '');
+                const cleanImages = this.builder.images
+                    .filter(i => (i.url || '').trim() !== '')
+                    .map(i => ({ url: i.url.trim(), note: (i.note || '').trim() }));
 
-                const validVideos = this.builder.videos
-                    .map(v => ({ url: (v.url || '').trim(), title: (v.title || '').trim() }))
-                    .filter(v => v.url !== '');
+                const cleanVideos = this.builder.videos
+                    .filter(v => (v.url || '').trim() !== '')
+                    .map(v => ({ url: v.url.trim(), title: (v.title || '').trim() }));
 
                 try {
                     const res = await fetch("<?php echo e(route('admin.ai.generate-module')); ?>", {
@@ -1502,44 +2198,49 @@
                             model: this.builder.model,
                             page_title: pageTitle,
                             previous_bg: prevBg,
-                            selected_images: validImages.map(i => i.url),
-                            selected_images_meta: validImages,
-                            selected_videos: validVideos,
+                            selected_images: cleanImages.map(i => i.url),
+                            selected_images_meta: cleanImages,
+                            selected_videos: cleanVideos,
                             media_video_url: this.builder.media_video_url,
                             fields: this.builder.fields,
-                            items: itemsPayload,
+                            items: itemsPayload
                         })
                     });
 
                     const json = await res.json();
                     if (!res.ok || json.status === 'error') {
-                        this.errorMsg = json.message || 'No se pudo generar el módulo.';
+                        if (res.status === 402 || json.wallet_empty) {
+                            this.errorMsg = (json.message || 'Saldo de IA insuficiente.') + ' Puedes usar "Prompt Módulo" o "Prompt de Ajuste" para continuar con una IA externa.';
+                        } else {
+                            this.errorMsg = json.message || 'No se pudo generar el módulo.';
+                        }
                         return;
                     }
 
                     const d = json.data;
-                    const newMod = {
-                        id: 'mod_' + Math.random().toString(36).substr(2, 9),
-                        group: d.group,
-                        variant: d.variant,
-                        title: d.module_title || this.getVariantLabel(d.variant),
-                        bg: d.bg_tone === 'dark' ? 'dark' : 'light',
-                        html: d.html,
-                        showCode: false,
-                        showRefine: false,
-                        showVisuals: false,
-                        refinePrompt: '',
-                        refineImages: [],
-                        refining: false,
-                    };
+                    const newMod = this.createModuleObject(
+                        d.html,
+                        d.group,
+                        d.variant,
+                        d.module_title || this.getVariantLabel(d.variant),
+                        d.bg_tone === 'dark' ? 'dark' : 'light'
+                    );
 
-                    if (this.replaceIndex !== null) {
+                    if (this.replaceIndex !== null && this.modules[this.replaceIndex]) {
+                        this.saveModuleSnapshot(this.replaceIndex, 'Antes de Nuevo Diseño');
+                        newMod.history = this.modules[this.replaceIndex].history || [];
                         this.modules.splice(this.replaceIndex, 1, newMod);
+                        this.flashToast(`Módulo #${this.replaceIndex + 1} reemplazado (versión anterior guardada en Historial).`);
                     } else {
                         this.modules.push(newMod);
+                        this.flashToast(`Nuevo módulo agregado en #${this.modules.length}.`);
                     }
 
                     this.syncModulesToRaw();
+                    this.builder.images = [];
+                    this.builder.videos = [];
+                    this.builder.fields.extra_notes = '';
+                    this.builder.fields.free_description = '';
                     this.modalOpen = false;
                 } catch (e) {
                     this.errorMsg = 'Error de conexión con el servidor al generar el módulo.';
@@ -1547,8 +2248,12 @@
                     this.loading = false;
                 }
             }
-        }
+        };
     }
     </script>
     <?php endif; ?>
-<?php endif; ?><?php /**PATH C:\laragon\www\nexus-web\resources\views/admin/partials/modular-page-builder.blade.php ENDPATH**/ ?>
+<?php endif; ?>
+
+
+<?php echo $__env->make('admin.partials.module-refine-prompt-modal', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
+<?php echo $__env->make('admin.partials.module-live-preview-modal', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH C:\laragon\www\nexus-web\resources\views/admin/partials/modular-page-builder.blade.php ENDPATH**/ ?>

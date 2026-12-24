@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Http;
 
 class SettingController extends Controller
 {
@@ -201,19 +202,20 @@ REGLAS ESTRICTAS:
 3. El campo "brandLight" debe ser el color de acento vibrante (para botones, íconos y llamados a la acción).
 4. El campo "brandGray" debe ser un tono neutro/gris armónico para textos secundarios.
 5. El campo "brandBg" debe ser el color de fondo base del sitio.
-6. El campo "font" DEBE ser exactamente una de estas opciones: "Plus Jakarta Sans", "Inter", "Montserrat", "Poppins", "Space Grotesk", "Playfair Display", "Oswald".
+6. El campo "font" es la tipografía de cuerpo/contenido (altamente legible en párrafos) y "heading_font" es la tipografía para encabezados H1–H6 (puede ser una pareja armónica de Google Fonts como "Playfair Display" + "Inter", "Oswald" + "Plus Jakarta Sans", "Space Grotesk" + "DM Sans", o repetir el mismo nombre de "font" si conviene un estilo minimalista). Ambas deben existir en Google Fonts con sus nombres exactos.
 EOT;
 
         $schema = [
             'type'       => 'OBJECT',
             'properties' => [
-                'brandDark'  => ['type' => 'STRING'],
-                'brandLight' => ['type' => 'STRING'],
-                'brandGray'  => ['type' => 'STRING'],
-                'brandBg'    => ['type' => 'STRING'],
-                'font'       => ['type' => 'STRING'],
+                'brandDark'    => ['type' => 'STRING'],
+                'brandLight'   => ['type' => 'STRING'],
+                'brandGray'    => ['type' => 'STRING'],
+                'brandBg'      => ['type' => 'STRING'],
+                'font'         => ['type' => 'STRING'],
+                'heading_font' => ['type' => 'STRING'],
             ],
-            'required' => ['brandDark', 'brandLight', 'brandGray', 'brandBg', 'font'],
+            'required' => ['brandDark', 'brandLight', 'brandGray', 'brandBg', 'font', 'heading_font'],
         ];
 
         try {
@@ -224,7 +226,18 @@ EOT;
                 $schema
             );
 
-            if (!empty($aiData['brandDark']) && !empty($aiData['font'])) {
+            $brandDark = trim((string) ($aiData['brandDark'] ?? ''));
+            $bodyFont  = trim((string) ($aiData['font'] ?? ''));
+
+            if ($brandDark !== '' && $bodyFont !== '') {
+                $aiData['brandDark'] = $brandDark;
+                $aiData['font']      = $bodyFont;
+
+                $headingFont = trim((string) ($aiData['heading_font'] ?? ''));
+                $aiData['heading_font'] = ($headingFont !== '' && strcasecmp($headingFont, $bodyFont) !== 0)
+                    ? $headingFont
+                    : '';
+
                 return response()->json([
                     'status' => 'success',
                     'data'   => $aiData,
@@ -242,7 +255,7 @@ EOT;
             ], 422);
         }
     }
-
+    
     /**
      * Redacta o ajusta la descripción principal del sitio web con IA.
      */
@@ -329,5 +342,207 @@ EOT;
                 'message' => $e->getMessage(),
             ], 422);
         }
+    }
+
+    /**
+     * Devuelve el catálogo completo de Google Fonts (cacheado 14 días) con pesos exactos por familia.
+     * Usa ?refresh=1 para forzar la actualización desde Google Fonts.
+     */
+    public function googleFonts(Request $request)
+    {
+        $cacheKey = 'google_fonts_catalog_v1';
+
+        if ($request->boolean('refresh')) {
+            Cache::forget($cacheKey);
+        }
+
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && count($cached) > 0) {
+            return response()->json([
+                'status' => 'success',
+                'source' => 'cache',
+                'total'  => count($cached),
+                'fonts'  => $cached,
+            ]);
+        }
+
+        try {
+            $response = Http::timeout(10)
+                ->withHeaders(['Accept' => 'application/json'])
+                ->get('https://fonts.google.com/metadata/fonts');
+
+            if ($response->successful()) {
+                // Quitar posible prefijo de seguridad XSSI )]}'
+                $rawBody = preg_replace('/^\)\]\}\'\s*/', '', ltrim($response->body()));
+                $decoded = json_decode((string) $rawBody, true);
+                $items   = $decoded['familyMetadataList'] ?? [];
+
+                $catalog = [];
+
+                foreach ($items as $item) {
+                    $family = trim((string) ($item['family'] ?? ''));
+                    if ($family === '') {
+                        continue;
+                    }
+
+                    $catRaw = strtolower(str_replace('_', ' ', trim((string) ($item['category'] ?? 'sans serif'))));
+                    $category = match ($catRaw) {
+                        'sans serif', 'sans-serif' => 'sans-serif',
+                        'serif'                    => 'serif',
+                        'display'                  => 'display',
+                        'handwriting'              => 'handwriting',
+                        'monospace'                => 'monospace',
+                        default                    => 'sans-serif',
+                    };
+
+                    $encodedFamily = urlencode($family);
+                    $isVariable    = false;
+                    $weightsLabel  = '400';
+                    $cssQuery      = $encodedFamily;
+
+                    // 1. Si es fuente variable con eje 'wght', usar sintaxis de rango min..max
+                    $wghtAxis = null;
+                    foreach ($item['axes'] ?? [] as $axis) {
+                        if (($axis['tag'] ?? '') === 'wght') {
+                            $wghtAxis = $axis;
+                            break;
+                        }
+                    }
+
+                    if (is_array($wghtAxis) && isset($wghtAxis['min'], $wghtAxis['max'])) {
+                        $min = (int) floor((float) $wghtAxis['min']);
+                        $max = (int) ceil((float) $wghtAxis['max']);
+                        if ($min > 0 && $max >= $min) {
+                            $isVariable   = true;
+                            $weightsLabel = $min === $max ? (string) $min : "{$min}–{$max} (var)";
+                            $cssQuery     = $min === $max
+                                ? "{$encodedFamily}:wght@{$min}"
+                                : "{$encodedFamily}:wght@{$min}..{$max}";
+                        }
+                    }
+
+                    // 2. Si es fuente estática, tomar únicamente los pesos reales disponibles (sin itálicas)
+                    if (!$isVariable) {
+                        $staticWeights = [];
+                        foreach (array_keys($item['fonts'] ?? []) as $styleKey) {
+                            $keyStr = (string) $styleKey;
+                            if (preg_match('/^[1-9]00$/', $keyStr)) {
+                                $staticWeights[] = (int) $keyStr;
+                            }
+                        }
+
+                        $staticWeights = array_values(array_unique($staticWeights));
+                        sort($staticWeights, SORT_NUMERIC);
+
+                        if (count($staticWeights) === 1) {
+                            $w = $staticWeights[0];
+                            $weightsLabel = (string) $w;
+                            $cssQuery = $w === 400 ? $encodedFamily : "{$encodedFamily}:wght@{$w}";
+                        } elseif (count($staticWeights) > 1) {
+                            $preferred = array_values(array_intersect($staticWeights, [300, 400, 500, 600, 700, 800, 900]));
+                            $finalWeights = !empty($preferred) ? $preferred : $staticWeights;
+                            $weightsLabel = $finalWeights[0] . '–' . end($finalWeights);
+                            $cssQuery = "{$encodedFamily}:wght@" . implode(';', $finalWeights);
+                        }
+                    }
+
+                    $catalog[] = [
+                        'family'        => $family,
+                        'category'      => $category,
+                        'is_variable'   => $isVariable,
+                        'weights_label' => $weightsLabel,
+                        'css_query'     => $cssQuery,
+                        'popularity'    => (int) ($item['popularity'] ?? 99999),
+                    ];
+                }
+
+                // Ordenar por popularidad real (las más usadas primero)
+                usort($catalog, fn (array $a, array $b) => $a['popularity'] <=> $b['popularity']);
+
+                // Cachear solo si llegó el catálogo real (evita cachear un respaldo vacío)
+                if (count($catalog) > 100) {
+                    Cache::put($cacheKey, $catalog, now()->addDays(14));
+
+                    return response()->json([
+                        'status' => 'success',
+                        'source' => 'google_live',
+                        'total'  => count($catalog),
+                        'fonts'  => $catalog,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Si no hay conexión externa (ej. Laragon offline), responder con el catálogo local de respaldo
+        }
+
+        $fallback = $this->fallbackGoogleFonts();
+
+        return response()->json([
+            'status' => 'success',
+            'source' => 'fallback',
+            'total'  => count($fallback),
+            'fonts'  => $fallback,
+        ]);
+    }
+
+    /**
+     * Respaldo local en caso de que el servidor no pueda conectar con fonts.google.com.
+     */
+    protected function fallbackGoogleFonts(): array
+    {
+        $list = [
+            // Sans Serif
+            ['Plus Jakarta Sans', 'sans-serif', 'Plus+Jakarta+Sans:wght@200..800', '200–800 (var)'],
+            ['Inter',             'sans-serif', 'Inter:wght@400;500;600;700;800',  '400–800'],
+            ['Figtree',           'sans-serif', 'Figtree:wght@300..900',           '300–900 (var)'],
+            ['Outfit',            'sans-serif', 'Outfit:wght@400;500;600;700;800;900', '400–900'],
+            ['Manrope',           'sans-serif', 'Manrope:wght@200..800',           '200–800 (var)'],
+            ['Poppins',           'sans-serif', 'Poppins:wght@400;500;600;700',    '400–700'],
+            ['Roboto',            'sans-serif', 'Roboto:wght@400;700',             '400–700'],
+            ['Work Sans',         'sans-serif', 'Work+Sans:wght@100..900',         '100–900 (var)'],
+            ['Albert Sans',       'sans-serif', 'Albert+Sans:wght@100..900',       '100–900 (var)'],
+            ['Karla',             'sans-serif', 'Karla:wght@200..800',             '200–800 (var)'],
+            ['Bricolage Grotesque','sans-serif','Bricolage+Grotesque:wght@200..800','200–800 (var)'],
+            ['Schibsted Grotesk', 'sans-serif', 'Schibsted+Grotesk:wght@400..900', '400–900 (var)'],
+            ['Montserrat',        'sans-serif', 'Montserrat',                      'Estándar'],
+            ['DM Sans',           'sans-serif', 'DM+Sans',                         'Estándar'],
+            ['Open Sans',         'sans-serif', 'Open+Sans',                       'Estándar'],
+            ['Lato',              'sans-serif', 'Lato',                            'Estándar'],
+            ['Nunito',            'sans-serif', 'Nunito',                          'Estándar'],
+            ['Raleway',           'sans-serif', 'Raleway',                         'Estándar'],
+            ['Space Grotesk',     'sans-serif', 'Space+Grotesk',                   'Estándar'],
+            // Serif
+            ['Playfair Display',  'serif',      'Playfair+Display',                'Estándar'],
+            ['Merriweather',      'serif',      'Merriweather',                    'Estándar'],
+            ['Lora',              'serif',      'Lora',                            'Estándar'],
+            ['Source Serif 4',    'serif',      'Source+Serif+4',                  'Estándar'],
+            // Display
+            ['Oswald',            'display',    'Oswald',                          'Estándar'],
+            ['Bebas Neue',        'display',    'Bebas+Neue',                      'Estándar'],
+            ['Syne',              'display',    'Syne',                            'Estándar'],
+            ['Archivo Black',     'display',    'Archivo+Black',                   'Estándar'],
+            ['Righteous',         'display',    'Righteous',                       'Estándar'],
+            // Handwriting
+            ['Dancing Script',    'handwriting','Dancing+Script',                  'Estándar'],
+            ['Pacifico',          'handwriting','Pacifico',                        'Estándar'],
+            // Monospace
+            ['IBM Plex Mono',     'monospace',  'IBM+Plex+Mono:wght@400;500;600;700', '400–700'],
+            ['JetBrains Mono',    'monospace',  'JetBrains+Mono',                  'Estándar'],
+            ['Fira Code',         'monospace',  'Fira+Code',                       'Estándar'],
+        ];
+
+        $out = [];
+        foreach ($list as $i => [$family, $cat, $query, $label]) {
+            $out[] = [
+                'family'        => $family,
+                'category'      => $cat,
+                'is_variable'   => str_contains($query, '..'),
+                'weights_label' => $label,
+                'css_query'     => $query,
+                'popularity'    => $i + 1,
+            ];
+        }
+
+        return $out;
     }
 }

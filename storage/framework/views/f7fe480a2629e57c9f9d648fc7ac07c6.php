@@ -587,7 +587,7 @@
     </div>
 </div>
 
-<?php if (! $__env->hasRenderedOnce('b9ea1ba6-5e2b-4d33-b2d3-b273b144797b')): $__env->markAsRenderedOnce('b9ea1ba6-5e2b-4d33-b2d3-b273b144797b'); ?>
+<?php if (! $__env->hasRenderedOnce('5532be89-7a2c-41a1-ac78-652ab21a0c3d')): $__env->markAsRenderedOnce('5532be89-7a2c-41a1-ac78-652ab21a0c3d'); ?>
 <script>
 const AI_PAGE_BLOCKS_CATALOG = [
     // Impacto

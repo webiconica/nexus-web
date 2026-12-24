@@ -21,6 +21,11 @@ class Post extends Model
         'published_at',
         'meta_title',
         'meta_description',
+        'meta_title',
+        'meta_description',
+        'meta_keywords',
+        'og_image_path',
+
     ];
 
     protected $casts = [
