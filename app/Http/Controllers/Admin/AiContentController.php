@@ -70,130 +70,127 @@ class AiContentController extends Controller
         }
 
         try {
-            $result = [];
+            $result         = [];
+            $promptParts    = [];
+            $properties     = [];
+            $required       = [];
+            $blogCategories = collect();
 
-            if ($genContent || $genMeta || $genImage) {
-                $promptParts    = [];
-                $properties     = [];
-                $required       = [];
-                $blogCategories = collect();
+            $promptKey = match ($module) {
+                'pages'    => 'ai_prompt_pages',
+                'products' => 'ai_prompt_products',
+                default    => 'ai_prompt_posts',
+            };
 
-                $promptKey = match ($module) {
-                    'pages'    => 'ai_prompt_pages',
-                    'products' => 'ai_prompt_products',
-                    default    => 'ai_prompt_posts',
-                };
+            $baseInstruction = Setting::where('key', $promptKey)->value('value')
+                ?? 'Eres un experto copywriter y desarrollador web. Usa HTML limpio con clases de Tailwind CSS y Alpine.js.';
 
-                $baseInstruction = Setting::where('key', $promptKey)->value('value')
-                    ?? 'Eres un experto copywriter y desarrollador web. Usa HTML limpio con clases de Tailwind CSS y Alpine.js.';
+            $promptParts[] = $baseInstruction;
 
-                $promptParts[] = $baseInstruction;
+            // Inyectar contexto de marca (tailwind.config + contraste dinámico), directorio de contacto/redes y Turnstile
+            $siteContext = $this->buildSiteContextForPrompt();
+            if (!empty($siteContext)) {
+                $promptParts[] = $siteContext;
+            }
 
-                // Inyectar contexto de marca (tailwind.config + contraste dinámico), directorio de contacto/redes y Turnstile
-                $siteContext = $this->buildSiteContextForPrompt();
-                if (!empty($siteContext)) {
-                    $promptParts[] = $siteContext;
+            $promptParts[] = "MÓDULO DESTINO: " . strtoupper($module);
+            $promptParts[] = "TÍTULO O TEMA PRINCIPAL: " . $validated['topic'];
+
+            if (!empty($validated['description'])) {
+                $promptParts[] = "CONTEXTO / DETALLES ADICIONALES: " . $validated['description'];
+            }
+
+            if (!empty($validated['keywords'])) {
+                $promptParts[] = "PALABRAS CLAVE OBJETIVO: " . $validated['keywords'];
+            }
+
+            if ($genContent) {
+                $mediaBlock = $this->buildMediaInstructionsBlock($validated);
+                if ($mediaBlock !== '') {
+                    $promptParts[] = $mediaBlock;
                 }
 
-                $promptParts[] = "MÓDULO DESTINO: " . strtoupper($module);
-                $promptParts[] = "TÍTULO O TEMA PRINCIPAL: " . $validated['topic'];
-
-                if (!empty($validated['description'])) {
-                    $promptParts[] = "CONTEXTO / DETALLES ADICIONALES: " . $validated['description'];
+                if ($module === 'pages') {
+                    $promptParts[] = $this->buildPagesBlueprint($validated);
+                } else {
+                    $promptParts[] = $this->buildPostsBlueprint($validated);
                 }
 
-                if (!empty($validated['keywords'])) {
-                    $promptParts[] = "PALABRAS CLAVE OBJETIVO: " . $validated['keywords'];
-                }
+                $properties['title']   = ['type' => 'STRING'];
+                $properties['content'] = ['type' => 'STRING'];
+                $required[] = 'title';
+                $required[] = 'content';
 
-                if ($genContent) {
-                    $mediaBlock = $this->buildMediaInstructionsBlock($validated);
-                    if ($mediaBlock !== '') {
-                        $promptParts[] = $mediaBlock;
-                    }
+                if ($module === 'posts') {
+                    $properties['excerpt'] = ['type' => 'STRING'];
+                    $required[] = 'excerpt';
 
-                    if ($module === 'pages') {
-                        $promptParts[] = $this->buildPagesBlueprint($validated);
-                    } else {
-                        $promptParts[] = $this->buildPostsBlueprint($validated);
-                    }
+                    $blogCategories = PostCategory::where('is_active', true)
+                        ->orderBy('sort_order')
+                        ->orderBy('name')
+                        ->get(['id', 'name', 'description']);
 
-                    $properties['title']   = ['type' => 'STRING'];
-                    $properties['content'] = ['type' => 'STRING'];
-                    $required[] = 'title';
-                    $required[] = 'content';
+                    if ($blogCategories->isNotEmpty()) {
+                        $catLines = $blogCategories->map(function ($c) {
+                            $desc = $c->description ? " — {$c->description}" : '';
+                            return "- ID {$c->id}: {$c->name}{$desc}";
+                        })->implode("\n");
 
-                    if ($module === 'posts') {
-                        $properties['excerpt'] = ['type' => 'STRING'];
-                        $required[] = 'excerpt';
-
-                        $blogCategories = PostCategory::where('is_active', true)
-                            ->orderBy('sort_order')
-                            ->orderBy('name')
-                            ->get(['id', 'name', 'description']);
-
-                        if ($blogCategories->isNotEmpty()) {
-                            $catLines = $blogCategories->map(function ($c) {
-                                $desc = $c->description ? " — {$c->description}" : '';
-                                return "- ID {$c->id}: {$c->name}{$desc}";
-                            })->implode("\n");
-
-                            $promptParts[] = <<<EOT
+                        $promptParts[] = <<<EOT
 CLASIFICACIÓN DE CATEGORÍA (OBLIGATORIO):
 Elige la categoría más adecuada para este artículo EXCLUSIVAMENTE de esta lista y devuelve su ID numérico exacto en `post_category_id` (o `0` si ninguna encaja):
 {$catLines}
 EOT;
 
-                            $properties['post_category_id'] = ['type' => 'INTEGER'];
-                            $required[] = 'post_category_id';
-                        }
+                        $properties['post_category_id'] = ['type' => 'INTEGER'];
+                        $required[] = 'post_category_id';
                     }
                 }
-
-                if ($genMeta) {
-                    $promptParts[] = "INSTRUCCIÓN SEO: Genera metadatos optimizados para buscadores: slug amigable en minúsculas con guiones (slug), meta_title (máx 60 caracteres), meta_description (máx 155 caracteres) y meta_keywords separadas por comas.";
-
-                    $properties['slug']             = ['type' => 'STRING'];
-                    $properties['meta_title']       = ['type' => 'STRING'];
-                    $properties['meta_description'] = ['type' => 'STRING'];
-                    $properties['meta_keywords']    = ['type' => 'STRING'];
-
-                    $required = array_merge($required, ['slug', 'meta_title', 'meta_description', 'meta_keywords']);
-                }
-
-                if ($genImage) {
-                    $promptParts[] = "INSTRUCCIÓN VISUAL: Escribe un prompt detallado en INGLÉS (image_prompt) para generar una fotografía o ilustración profesional de portada acorde al tema, sin texto incrustado.";
-                    $properties['image_prompt'] = ['type' => 'STRING'];
-                    $required[] = 'image_prompt';
-                }
-
-                $schema = [
-                    'type'       => 'OBJECT',
-                    'properties' => $properties,
-                    'required'   => array_values(array_unique($required)),
-                ];
-
-                $aiData = $gemini->generate(
-                    implode("\n\n", $promptParts),
-                    $module,
-                    $validated['model'],
-                    $schema
-                );
-
-                // Validar que la categoría sugerida por la IA pertenezca al tenant actual
-                if ($module === 'posts' && array_key_exists('post_category_id', $aiData)) {
-                    $validIds = $blogCategories->pluck('id')->all();
-                    $suggestedId = (int) $aiData['post_category_id'];
-                    $aiData['post_category_id'] = in_array($suggestedId, $validIds, true) ? $suggestedId : null;
-                }
-
-                // Respaldo automático de Turnstile si se generó contenido con <form>
-                if (!empty($aiData['content'])) {
-                    $aiData['content'] = $this->ensureTurnstileInForms($aiData['content']);
-                }
-
-                $result = array_merge($result, $aiData);
             }
+
+            if ($genMeta) {
+                $promptParts[] = "INSTRUCCIÓN SEO: Genera metadatos optimizados para buscadores: slug amigable en minúsculas con guiones (slug), meta_title (máx 60 caracteres), meta_description (máx 155 caracteres) y meta_keywords separadas por comas.";
+
+                $properties['slug']             = ['type' => 'STRING'];
+                $properties['meta_title']       = ['type' => 'STRING'];
+                $properties['meta_description'] = ['type' => 'STRING'];
+                $properties['meta_keywords']    = ['type' => 'STRING'];
+
+                $required = array_merge($required, ['slug', 'meta_title', 'meta_description', 'meta_keywords']);
+            }
+
+            if ($genImage) {
+                $promptParts[] = "INSTRUCCIÓN VISUAL: Escribe un prompt detallado en INGLÉS (image_prompt) para generar una fotografía o ilustración profesional de portada acorde al tema, sin texto incrustado.";
+                $properties['image_prompt'] = ['type' => 'STRING'];
+                $required[] = 'image_prompt';
+            }
+
+            $schema = [
+                'type'       => 'OBJECT',
+                'properties' => $properties,
+                'required'   => array_values(array_unique($required)),
+            ];
+
+            $aiData = $gemini->generate(
+                implode("\n\n", $promptParts),
+                $module,
+                $validated['model'],
+                $schema
+            );
+
+            // Validar que la categoría sugerida por la IA pertenezca al tenant actual
+            if ($module === 'posts' && array_key_exists('post_category_id', $aiData)) {
+                $validIds    = $blogCategories->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $suggestedId = (int) $aiData['post_category_id'];
+                $aiData['post_category_id'] = in_array($suggestedId, $validIds, true) ? $suggestedId : null;
+            }
+
+            // Respaldo automático de Turnstile si se generó contenido con <form>
+            if (!empty($aiData['content'])) {
+                $aiData['content'] = $this->ensureTurnstileInForms($aiData['content']);
+            }
+
+            $result = array_merge($result, $aiData);
 
             if ($genImage && !empty($result['image_prompt'])) {
                 try {
@@ -207,6 +204,11 @@ EOT;
                         throw $imgBalEx;
                     }
                     $result['image_warning'] = $imgBalEx->getMessage();
+                } catch (Exception $imgEx) {
+                    if (!$genContent && !$genMeta) {
+                        throw $imgEx;
+                    }
+                    $result['image_warning'] = 'No se pudo generar la imagen: ' . $imgEx->getMessage();
                 }
             }
 
@@ -454,7 +456,7 @@ EOT;
                     . implode("\n", $lines);
             }
         } elseif (!empty($validated['selected_images'])) {
-            $lines = array_map(fn($u) => "- " . trim((string) $u), $validated['selected_images']);
+            $lines = array_map(fn ($u) => "- " . trim((string) $u), $validated['selected_images']);
             $blocks[] = "IMÁGENES REALES DE LA BIBLIOTECA A INTEGRAR (OBLIGATORIO — Inserta todas estas URLs exactas en etiquetas <img> con object-cover sin inventar URLs externas):\n"
                 . implode("\n", $lines);
         }
@@ -472,7 +474,7 @@ EOT;
             }
 
             if (!empty($vLines)) {
-                $blocks[] = "VIDEOS DE YOUTUBE REALES PARA INCRUSTAR (OBLIGATORIO — Convierte cada enlace al formato [https://www.youtube.com/embed/ID_DEL_VIDEO](https://www.youtube.com/embed/ID_DEL_VIDEO) dentro de contenedores responsivos aspect-video rounded-2xl overflow-hidden; colócalos en la sección indicada o en una galería de videos):\n"
+                $blocks[] = "VIDEOS DE YOUTUBE REALES PARA INCRUSTAR (OBLIGATORIO — Convierte cada enlace al formato https://www.youtube.com/embed/ID_DEL_VIDEO dentro de contenedores responsivos aspect-video rounded-2xl overflow-hidden; colócalos en la sección indicada o en una galería de videos):\n"
                     . implode("\n", $vLines);
             }
         }
@@ -485,19 +487,19 @@ EOT;
      */
     protected function buildSingleModuleBlueprint(array $data): string
     {
-        $group = $data['group'];
-        $variant = $data['variant'];
-        $fields = $data['fields'] ?? [];
-        $items = $data['items'] ?? [];
+        $group     = $data['group'];
+        $variant   = $data['variant'];
+        $fields    = $data['fields'] ?? [];
+        $items     = $data['items'] ?? [];
         $pageTitle = $data['page_title'] ?? 'Página Web';
-        $prevBg = $data['previous_bg'] ?? null;
+        $prevBg    = $data['previous_bg'] ?? null;
 
-        $themeColors = $this->getThemeColors();
-        $bgIsDark = $this->isHexDark($themeColors['brandBg']);
+        $themeColors      = $this->getThemeColors();
+        $bgIsDark         = $this->isHexDark($themeColors['brandBg']);
         $lightSectionHint = $bgIsDark
             ? 'bg-white o bg-slate-50 con títulos text-slate-900 y párrafos text-slate-600'
             : 'bg-white o bg-brandBg con títulos text-brandDark y párrafos text-slate-600';
-        $darkSectionHint = 'bg-brandDark text-white (títulos SIEMPRE en text-white y párrafos en text-slate-300; NUNCA text-brandDark)';
+        $darkSectionHint  = 'bg-brandDark text-white (títulos SIEMPRE en text-white y párrafos en text-slate-300; NUNCA text-brandDark)';
 
         $bgPref = trim((string) ($fields['bg_preference'] ?? 'auto'));
         if ($bgPref === 'dark') {
@@ -506,53 +508,53 @@ EOT;
             $contrastRule = "FONDO SOLICITADO POR EL USUARIO (OBLIGATORIO): Usa fondo CLARO ({$lightSectionHint}) y devuelve bg_tone = \"light\".";
         } else {
             $contrastRule = match ($prevBg) {
-                'dark' => "CONTRASTE VISUAL SUGERIDO: El módulo anterior tiene fondo OSCURO. A menos que el usuario pida fondo oscuro, usa fondo CLARO ({$lightSectionHint}) y devuelve bg_tone = \"light\".",
+                'dark'  => "CONTRASTE VISUAL SUGERIDO: El módulo anterior tiene fondo OSCURO. A menos que el usuario pida fondo oscuro, usa fondo CLARO ({$lightSectionHint}) y devuelve bg_tone = \"light\".",
                 'light' => "CONTRASTE VISUAL SUGERIDO: El módulo anterior tiene fondo CLARO. Alterna visualmente usando un bloque oscuro elegante ({$darkSectionHint}) y devuelve bg_tone = \"dark\".",
                 default => "Define un fondo de alto impacto acorde al tipo de sección: si es oscuro usa {$darkSectionHint} (`bg_tone = \"dark\"`); si es claro usa {$lightSectionHint} (`bg_tone = \"light\"`).",
             };
         }
 
         $centeredCardsSpec = 'CUADRÍCULA DE TARJETAS CENTRADAS LIMPIAS (ESTILO AGENCIA): Encabezado centrado con H2 grande de alto contraste (text-white si el fondo de la sección es oscuro, o text-brandDark/text-slate-900 si es claro) y subtítulo descriptivo. Debajo, grid responsivo (grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6) con tarjetas blancas (bg-white text-slate-900 rounded-2xl p-8 shadow-sm hover:shadow-xl transition text-center flex flex-col justify-between). Arriba un círculo centrado de color de acento (w-16 h-16 rounded-full bg-brandLight/20 o bg-brandLight text-white mx-auto mb-6 flex items-center justify-center) con el ícono o imagen circular, luego título en bold oscuro, párrafo descriptivo centrado en text-slate-600 y abajo un botón compacto centrado (px-5 py-2.5 bg-brandDark text-white text-xs font-bold rounded-lg hover:bg-brandLight transition).';
-        $freeSectionSpec = 'MÓDULO ABIERTO DISEÑADO A MEDIDA SEGÚN LA EXPLICACIÓN DEL USUARIO: Construye exactamente la sección, componente interactivo Alpine.js, calculadora, galería, comparativa o bloque visual que el usuario describe a continuación, aplicando diseño de agencia con Tailwind CSS, sombras refinadas, tipografía jerarquizada y total responsividad.';
+        $freeSectionSpec   = 'MÓDULO ABIERTO DISEÑADO A MEDIDA SEGÚN LA EXPLICACIÓN DEL USUARIO: Construye exactamente la sección, componente interactivo Alpine.js, calculadora, galería, comparativa o bloque visual que el usuario describe a continuación, aplicando diseño de agencia con Tailwind CSS, sombras refinadas, tipografía jerarquizada y total responsividad.';
 
         $variantSpecs = [
             // 1. GRUPO HERO
-            'hero_split' => 'HERO SPLIT (2 COLUMNAS): Sección inicial dividida en 2 columnas (grid-cols-1 lg:grid-cols-12). Izquierda (7 cols): badge superior, titular principal grande (text-4xl md:text-6xl font-black), subtítulo persuasivo, 2 botones CTA y barra de métricas clave. Derecha (5 cols): tarjeta visual flotante con imagen o panel destacado.',
-            'hero_slider' => 'HERO CARRUSEL / SLIDER (ALPINE.JS): Banner de ancho completo con x-data="{ active: 0, slides: [...] }" con 3 diapositivas interactivas, transiciones suaves, controles anterior/siguiente e indicadores inferiores.',
-            'hero_video' => 'HERO CON VIDEO DE FONDO: Contenedor relativo con overflow-hidden, etiqueta <video autoplay muted loop playsinline class="absolute inset-0 w-full h-full object-cover"> con la URL de video indicada, capa overlay degradada (bg-brandDark/80) y contenido tipográfico centrado de alto contraste en blanco.',
-            'hero_editorial' => 'HERO TIPOGRÁFICO / EDITORIAL CENTRADO: Diseño limpio y sofisticado centrado (max-w-4xl mx-auto text-center), etiqueta superior en mayúsculas, titular monumental con palabra resaltada en text-brandLight, párrafo de promesa y botones centrados.',
+            'hero_split'            => 'HERO SPLIT (2 COLUMNAS): Sección inicial dividida en 2 columnas (grid-cols-1 lg:grid-cols-12). Izquierda (7 cols): badge superior, titular principal grande (text-4xl md:text-6xl font-black), subtítulo persuasivo, 2 botones CTA y barra de métricas clave. Derecha (5 cols): tarjeta visual flotante con imagen o panel destacado.',
+            'hero_slider'           => 'HERO CARRUSEL / SLIDER (ALPINE.JS): Banner de ancho completo con x-data="{ active: 0, slides: [...] }" con 3 diapositivas interactivas, transiciones suaves, controles anterior/siguiente e indicadores inferiores.',
+            'hero_video'            => 'HERO CON VIDEO DE FONDO: Contenedor relativo con overflow-hidden, etiqueta <video autoplay muted loop playsinline class="absolute inset-0 w-full h-full object-cover"> con la URL de video indicada, capa overlay degradada (bg-brandDark/80) y contenido tipográfico centrado de alto contraste en blanco.',
+            'hero_editorial'        => 'HERO TIPOGRÁFICO / EDITORIAL CENTRADO: Diseño limpio y sofisticado centrado (max-w-4xl mx-auto text-center), etiqueta superior en mayúsculas, titular monumental con palabra resaltada en text-brandLight, párrafo de promesa y botones centrados.',
 
             // 2. GRUPO TARJETAS GENÉRICAS / SERVICIOS
-            'cards_centered_clean' => $centeredCardsSpec,
+            'cards_centered_clean'  => $centeredCardsSpec,
             'services_circle_cards' => $centeredCardsSpec,
-            'services_grid' => 'CUADRÍCULA DE TARJETAS MODERNAS ALINEADAS A LA IZQUIERDA: Grid responsivo (3 o 4 columnas) con tarjetas modernas, ícono o fotografía superior según el estilo visual elegido, título, descripción y enlace o botón de acción.',
-            'split_feature_block' => 'BLOQUE GENÉRICO DIVIDIDO 50/50 (IMAGEN + TEXTO + LISTA): Sección de 2 columnas (grid-cols-1 lg:grid-cols-2 gap-12 items-center). Una columna con imagen destacada o composición visual redondeada y la otra con título, explicación detallada, viñetas con checks y botón CTA.',
-            'services_tabs' => 'PESTAÑAS INTERACTIVAS DE CATEGORÍAS / SERVICIOS (ALPINE.JS): Selector por categorías x-data="{ tab: 0 }" con paneles detallados x-show (añade style="display: none;" en paneles inactivos).',
+            'services_grid'         => 'CUADRÍCULA DE TARJETAS MODERNAS ALINEADAS A LA IZQUIERDA: Grid responsivo (3 o 4 columnas) con tarjetas modernas, ícono o fotografía superior según el estilo visual elegido, título, descripción y enlace o botón de acción.',
+            'split_feature_block'   => 'BLOQUE GENÉRICO DIVIDIDO 50/50 (IMAGEN + TEXTO + LISTA): Sección de 2 columnas (grid-cols-1 lg:grid-cols-2 gap-12 items-center). Una columna con imagen destacada o composición visual redondeada y la otra con título, explicación detallada, viñetas con checks y botón CTA.',
+            'services_tabs'         => 'PESTAÑAS INTERACTIVAS DE CATEGORÍAS / SERVICIOS (ALPINE.JS): Selector por categorías x-data="{ tab: 0 }" con paneles detallados x-show (añade style="display: none;" en paneles inactivos).',
 
             // 3. GRUPO INFORMATIVO / CORPORATIVO
-            'info_cards_duales' => 'MÓDULO CORPORATIVO EN TARJETAS DUALES: Encabezado de presentación institucional acompañado de tarjetas estructuradas con íconos o imágenes, bordes sutiles, sombras elegantes y jerarquía clara para cada pilar solicitado.',
+            'info_cards_duales'     => 'MÓDULO CORPORATIVO EN TARJETAS DUALES: Encabezado de presentación institucional acompañado de tarjetas estructuradas con íconos o imágenes, bordes sutiles, sombras elegantes y jerarquía clara para cada pilar solicitado.',
             'info_editorial_imagen' => 'MÓDULO CORPORATIVO EDITORIAL ASIMÉTRICO: Diseño de 2 columnas combinando narrativa institucional cercana a un lado y composición visual con imagen/insignia de trayectoria al otro.',
-            'info_bento_corporativo' => 'MÓDULO CORPORATIVO BENTO GRID: Cuadrícula moderna asimétrica (col-span-2) combinando bloques claros y bloques en bg-brandDark text-white para destacar identidad, filosofía y cifras clave.',
+            'info_bento_corporativo'=> 'MÓDULO CORPORATIVO BENTO GRID: Cuadrícula moderna asimétrica (col-span-2) combinando bloques claros y bloques en bg-brandDark text-white para destacar identidad, filosofía y cifras clave.',
 
             // 4. GRUPO PRECIOS Y OFERTAS
-            'pricing_columns' => 'TABLA DE PRECIOS EN COLUMNAS: Tarjetas comerciales lado a lado mostrando nombre del paquete/producto, precio destacado, descripción, lista de beneficios con checks (<i class="fa-solid fa-check text-brandLight"></i>) y botón de acción. Destaca visualmente el plan marcado como popular/recomendado.',
-            'pricing_switch' => 'TABLA DE PRECIOS CON ALTERNADOR (ALPINE.JS): Incluye switch interactivo x-data="{ alt: false }" para alternar modalidades o periodos de pago, con tarjetas comparativas claras y botones de contratación.',
-            'pricing_menu_list' => 'LISTA / CATÁLOGO DE SERVICIOS Y TARIFAS: Diseño elegante tipo menú o catálogo estructurado con filas limpias, nombre del producto/servicio, descripción detallada y precio alineado a la derecha con botón de consulta.',
+            'pricing_columns'       => 'TABLA DE PRECIOS EN COLUMNAS: Tarjetas comerciales lado a lado mostrando nombre del paquete/producto, precio destacado, descripción, lista de beneficios con checks (<i class="fa-solid fa-check text-brandLight"></i>) y botón de acción. Destaca visualmente el plan marcado como popular/recomendado.',
+            'pricing_switch'        => 'TABLA DE PRECIOS CON ALTERNADOR (ALPINE.JS): Incluye switch interactivo x-data="{ alt: false }" para alternar modalidades o periodos de pago, con tarjetas comparativas claras y botones de contratación.',
+            'pricing_menu_list'     => 'LISTA / CATÁLOGO DE SERVICIOS Y TARIFAS: Diseño elegante tipo menú o catálogo estructurado con filas limpias, nombre del producto/servicio, descripción detallada y precio alineado a la derecha con botón de consulta.',
 
             // 5. GRUPO PROCESO / PASOS
-            'steps_timeline' => 'RUTA PASO A PASO (TIMELINE): Pasos numerados (01, 02, 03...) conectados visualmente explicando el proceso de principio a fin.',
+            'steps_timeline'        => 'RUTA PASO A PASO (TIMELINE): Pasos numerados (01, 02, 03...) conectados visualmente explicando el proceso de principio a fin.',
 
             // 6. GRUPO INTERACTIVO / CONFIANZA
-            'faq_accordion' => 'ACORDEÓN DE PREGUNTAS FRECUENTES (ALPINE.JS): Lista desplegable con x-data="{ open: 0 }", x-collapse y style="display: none;" en respuestas cerradas.',
-            'social_proof' => 'PRUEBA SOCIAL Y TESTIMONIOS: Tarjetas de reseñas verificadas con estrellas, nombre, cargo y métricas de confianza.',
+            'faq_accordion'         => 'ACORDEÓN DE PREGUNTAS FRECUENTES (ALPINE.JS): Lista desplegable con x-data="{ open: 0 }", x-collapse y style="display: none;" en respuestas cerradas.',
+            'social_proof'          => 'PRUEBA SOCIAL Y TESTIMONIOS: Tarjetas de reseñas verificadas con estrellas, nombre, cargo y métricas de confianza.',
 
             // 7. GRUPO CONTACTO / CIERRE
-            'contact_crm' => 'MÓDULO DE CONTACTO INTEGRADO AL CRM: Sección de 2 columnas. Izquierda: invitación directa y los teléfonos, WhatsApps y redes sociales REALES del directorio configurado. Derecha: tarjeta con formulario <form @submit.prevent="sendWhatsAppMessage($event)"> que incluya campo honeypot <input type="text" name="website" class="hidden" autocomplete="off" tabindex="-1">, campos nombre, telefono, email, mensaje, el widget de Turnstile y botón submit.',
-            'cta_banner' => 'BANNER DE CIERRE / LLAMADO A LA ACCIÓN: Franja de alto impacto visual con titular persuasivo y botones directos conectados al WhatsApp o teléfono real del negocio.',
+            'contact_crm'           => 'MÓDULO DE CONTACTO INTEGRADO AL CRM: Sección de 2 columnas. Izquierda: invitación directa y los teléfonos, WhatsApps y redes sociales REALES del directorio configurado. Derecha: tarjeta con formulario <form @submit.prevent="sendWhatsAppMessage($event)"> que incluya campo honeypot <input type="text" name="website" class="hidden" autocomplete="off" tabindex="-1">, campos nombre, telefono, email, mensaje, el widget de Turnstile y botón submit.',
+            'cta_banner'            => 'BANNER DE CIERRE / LLAMADO A LA ACCIÓN: Franja de alto impacto visual con titular persuasivo y botones directos conectados al WhatsApp o teléfono real del negocio.',
 
             // 8. MÓDULO ABIERTO / LIBRE A MEDIDA
-            'free_custom_section' => $freeSectionSpec,
-            'custom_free_block' => $freeSectionSpec,
+            'free_custom_section'   => $freeSectionSpec,
+            'custom_free_block'     => $freeSectionSpec,
         ];
 
         $specText = $variantSpecs[$variant] ?? "Sección web moderna variante {$variant}.";
@@ -560,26 +562,26 @@ EOT;
         $heroContextNote = '';
         if ($group === 'hero' && !empty($fields['page_context'])) {
             $heroContextNote = match ($fields['page_context']) {
-                'home' => 'PROPÓSITO DEL HERO: Es para la PÁGINA DE INICIO principal del sitio. Debe transmitir autoridad de marca global, propuesta de valor amplia y navegación clara (altura generosa py-20 lg:py-28).',
-                'landing' => 'PROPÓSITO DEL HERO: Es para una LANDING PAGE DE CONVERSIÓN/VENTA. Enfoque 100% persuasivo hacia una oferta concreta, beneficios inmediatos y llamado a la acción directo.',
+                'home'     => 'PROPÓSITO DEL HERO: Es para la PÁGINA DE INICIO principal del sitio. Debe transmitir autoridad de marca global, propuesta de valor amplia y navegación clara (altura generosa py-20 lg:py-28).',
+                'landing'  => 'PROPÓSITO DEL HERO: Es para una LANDING PAGE DE CONVERSIÓN/VENTA. Enfoque 100% persuasivo hacia una oferta concreta, beneficios inmediatos y llamado a la acción directo.',
                 'interior' => 'PROPÓSITO DEL HERO: Es para una PÁGINA INTERIOR (detalle de servicio o sección institucional). Más compacto y elegante (py-12 lg:py-16), con breadcrumb superior.',
-                default => '',
+                default    => '',
             };
         }
 
         $visualStyleRule = '';
         if (in_array($group, ['services', 'corporate_info', 'pricing'], true)) {
-            $visualStyle = $fields['visual_style'] ?? 'icons';
+            $visualStyle     = $fields['visual_style'] ?? 'icons';
             $visualStyleRule = match ($visualStyle) {
                 'images' => 'ELEMENTO VISUAL DE LAS TARJETAS (OBLIGATORIO): En lugar de íconos FontAwesome, diseña cada tarjeta con una FOTOGRAFÍA / IMAGEN destacada en la parte superior (`w-full h-48 object-cover rounded-2xl mb-5`) o avatar circular grande (`w-20 h-20 rounded-full object-cover mx-auto mb-5 shadow-md`), usando las URLs de imágenes proporcionadas.',
-                'mixed' => 'ELEMENTO VISUAL DE LAS TARJETAS: Combina fotografía superior en la tarjeta con un badge de ícono FontAwesome flotante.',
-                default => 'ELEMENTO VISUAL DE LAS TARJETAS: Usa íconos de FontAwesome 6 semánticamente acordes al giro del negocio y al título de cada tarjeta dentro de un contenedor circular o redondeado estilizado.',
+                'mixed'  => 'ELEMENTO VISUAL DE LAS TARJETAS: Combina fotografía superior en la tarjeta con un badge de ícono FontAwesome flotante.',
+                default  => 'ELEMENTO VISUAL DE LAS TARJETAS: Usa íconos de FontAwesome 6 semánticamente acordes al giro del negocio y al título de cada tarjeta dentro de un contenedor circular o redondeado estilizado.',
             };
         }
 
         // Compatibilidad con claves antiguas y nuevas enviadas por modular-page-builder.blade.php
         $extraInstructions = trim((string) ($fields['extra_instructions'] ?? $fields['extra_notes'] ?? ''));
-        $freePrompt = trim((string) ($fields['free_prompt'] ?? $fields['free_description'] ?? ''));
+        $freePrompt        = trim((string) ($fields['free_prompt'] ?? $fields['free_description'] ?? ''));
 
         $skipKeys = [
             'page_context',
@@ -606,7 +608,10 @@ EOT;
         if (!empty($items)) {
             $userInputs[] = "\nELEMENTOS / TARJETAS EXACTAS PROPORCIONADAS POR EL USUARIO (ÚSALAS TODAS EN ESTE ORDEN):";
             foreach ($items as $idx => $item) {
-                $cleanItem = array_filter($item, fn($val) => $val !== '' && $val !== null);
+                if (!is_array($item)) {
+                    continue;
+                }
+                $cleanItem = array_filter($item, fn ($val) => $val !== '' && $val !== null);
                 if (!empty($cleanItem)) {
                     $parts = [];
                     foreach ($cleanItem as $ik => $iv) {
@@ -666,25 +671,25 @@ EOT;
      */
     protected function buildPagesBlueprint(array $data): string
     {
-        $blocks = $data['blocks'] ?? [];
+        $blocks           = $data['blocks'] ?? [];
         $blockDefinitions = [
-            'hero_split' => 'HERO SPLIT (2 COLUMNAS): Sección inicial de alto impacto con badge superior, H1 grande, subtítulo persuasivo, 2 botones CTA y métricas clave a la izquierda; tarjeta visual destacada o imagen a la derecha.',
-            'hero_slider' => 'HERO FULL-WIDTH CON SLIDER (ALPINE.JS): Banner de ancho completo con fondo oscuro/degradado y carrusel interactivo x-data="{ activeSlide: 0, slides: [...] }" con 3 diapositivas, botones anterior/siguiente e indicadores.',
-            'promo_countdown' => 'BANNER DE URGENCIA / OFERTA CON CONTADOR (ALPINE.JS): Franja promocional de alto impacto con cuenta regresiva dinámica en Alpine.js (días, horas, minutos, segundos) y botón CTA directo.',
-            'funnel_quiz' => 'EMBUDO GUIADO / DIAGNÓSTICO INTERACTIVO (ALPINE.JS): Componente x-data de 2 o 3 pasos donde el visitante selecciona su necesidad o perfil, recibe una recomendación personalizada y al hacer clic rellena automáticamente el formulario de contacto.',
-            'roi_calculator' => 'SIMULADOR / CALCULADORA INTERACTIVA (ALPINE.JS): Deslizadores (<input type="range">) y selectores en x-data para que el cliente estime ahorro, inversión, mensualidades o cotización instantánea en tiempo real.',
-            'tabs_services' => 'PESTAÑAS DE SERVICIOS O CATEGORÍAS (ALPINE.JS): Navegación horizontal o lateral interactiva con x-data="{ tab: \'tab1\' }" y paneles x-show con style="display: none;" para explorar cada línea sin recargar.',
-            'faq_accordion' => 'ACORDEÓN DE PREGUNTAS FRECUENTES / TEMARIO (ALPINE.JS): Lista desplegable limpia con x-data="{ open: 1 }" y style="display: none;" para resolver objeciones de venta o requisitos.',
+            'hero_split'        => 'HERO SPLIT (2 COLUMNAS): Sección inicial de alto impacto con badge superior, H1 grande, subtítulo persuasivo, 2 botones CTA y métricas clave a la izquierda; tarjeta visual destacada o imagen a la derecha.',
+            'hero_slider'       => 'HERO FULL-WIDTH CON SLIDER (ALPINE.JS): Banner de ancho completo con fondo oscuro/degradado y carrusel interactivo x-data="{ activeSlide: 0, slides: [...] }" con 3 diapositivas, botones anterior/siguiente e indicadores.',
+            'promo_countdown'   => 'BANNER DE URGENCIA / OFERTA CON CONTADOR (ALPINE.JS): Franja promocional de alto impacto con cuenta regresiva dinámica en Alpine.js (días, horas, minutos, segundos) y botón CTA directo.',
+            'funnel_quiz'       => 'EMBUDO GUIADO / DIAGNÓSTICO INTERACTIVO (ALPINE.JS): Componente x-data de 2 o 3 pasos donde el visitante selecciona su necesidad o perfil, recibe una recomendación personalizada y al hacer clic rellena automáticamente el formulario de contacto.',
+            'roi_calculator'    => 'SIMULADOR / CALCULADORA INTERACTIVA (ALPINE.JS): Deslizadores (<input type="range">) y selectores en x-data para que el cliente estime ahorro, inversión, mensualidades o cotización instantánea en tiempo real.',
+            'tabs_services'     => 'PESTAÑAS DE SERVICIOS O CATEGORÍAS (ALPINE.JS): Navegación horizontal o lateral interactiva con x-data="{ tab: \'tab1\' }" y paneles x-show con style="display: none;" para explorar cada línea sin recargar.',
+            'faq_accordion'     => 'ACORDEÓN DE PREGUNTAS FRECUENTES / TEMARIO (ALPINE.JS): Lista desplegable limpia con x-data="{ open: 1 }" y style="display: none;" para resolver objeciones de venta o requisitos.',
             'comparison_switch' => 'TARJETAS COMPARATIVAS CON SWITCH (ALPINE.JS): Alternador interactivo x-data="{ alt: false }" entre dos modalidades, planes o esquemas con insignias y listas con checks (<i class="fa-solid fa-check"></i>).',
-            'filter_gallery' => 'GALERÍA / PORTAFOLIO CON FILTROS (ALPINE.JS): Cuadrícula de proyectos, productos o casos de éxito con botones de filtro por categoría usando x-data="{ filter: \'all\' }".',
-            'services_grid' => 'CUADRÍCULA DE BENEFICIOS / SERVICIOS: Grid responsivo (3 o 4 columnas) con tarjetas modernas, íconos FontAwesome en contenedor redondeado, descripción clara y micro-enlace de acción.',
-            'bento_grid' => 'BENTO GRID ASIMÉTRICO: Cuadrícula moderna estilo Bento con tarjetas de distintos tamaños (col-span-2, row-span-2) combinando bloques claros y oscuros para destacar ventajas clave.',
-            'steps_timeline' => 'RUTA PASO A PASO (TIMELINE / PROCESO): Bloques numerados (01, 02, 03...) conectados visualmente explicando el flujo de trabajo de principio a fin.',
-            'pricing_table' => 'TABLA / TARJETAS DE PRECIOS Y PAQUETES: Diseño comercial de columnas de precios claras, destacando el paquete recomendado, con lista de características incluidas y botón de contratación.',
-            'vs_table' => 'TABLA COMPARATIVA "NOSOTROS VS. TRADICIONAL": Tabla estructurada comparando nuestras ventajas frente a alternativas tradicionales con íconos de check verde y equis roja.',
-            'social_proof' => 'PRUEBA SOCIAL (TESTIMONIOS Y AUTORIDAD): Sección con reseñas de clientes verificados (estrellas, nombre, cargo) y métricas de confianza.',
-            'team_credentials' => 'EQUIPO / LIDERAZGO Y CERTIFICACIONES: Cuadrícula profesional de especialistas o líderes con avatar/foto, especialidad, credenciales/cédulas y sellos de respaldo.',
-            'contact_crm' => 'BLOQUE DE CONTACTO INTEGRADO AL CRM: Sección dividida con datos de atención directa a la izquierda y formulario a la derecha usando <form @submit.prevent="sendWhatsAppMessage($event)"> con campo honeypot oculto <input type="text" name="website" class="hidden" autocomplete="off" tabindex="-1"> y campos: nombre, telefono, email y mensaje.',
+            'filter_gallery'    => 'GALERÍA / PORTAFOLIO CON FILTROS (ALPINE.JS): Cuadrícula de proyectos, productos o casos de éxito con botones de filtro por categoría usando x-data="{ filter: \'all\' }".',
+            'services_grid'     => 'CUADRÍCULA DE BENEFICIOS / SERVICIOS: Grid responsivo (3 o 4 columnas) con tarjetas modernas, íconos FontAwesome en contenedor redondeado, descripción clara y micro-enlace de acción.',
+            'bento_grid'        => 'BENTO GRID ASIMÉTRICO: Cuadrícula moderna estilo Bento con tarjetas de distintos tamaños (col-span-2, row-span-2) combinando bloques claros y oscuros para destacar ventajas clave.',
+            'steps_timeline'    => 'RUTA PASO A PASO (TIMELINE / PROCESO): Bloques numerados (01, 02, 03...) conectados visualmente explicando el flujo de trabajo de principio a fin.',
+            'pricing_table'     => 'TABLA / TARJETAS DE PRECIOS Y PAQUETES: Diseño comercial de columnas de precios claras, destacando el paquete recomendado, con lista de características incluidas y botón de contratación.',
+            'vs_table'          => 'TABLA COMPARATIVA "NOSOTROS VS. TRADICIONAL": Tabla estructurada comparando nuestras ventajas frente a alternativas tradicionales con íconos de check verde y equis roja.',
+            'social_proof'      => 'PRUEBA SOCIAL (TESTIMONIOS Y AUTORIDAD): Sección con reseñas de clientes verificados (estrellas, nombre, cargo) y métricas de confianza.',
+            'team_credentials'  => 'EQUIPO / LIDERAZGO Y CERTIFICACIONES: Cuadrícula profesional de especialistas o líderes con avatar/foto, especialidad, credenciales/cédulas y sellos de respaldo.',
+            'contact_crm'       => 'BLOQUE DE CONTACTO INTEGRADO AL CRM: Sección dividida con datos de atención directa a la izquierda y formulario a la derecha usando <form @submit.prevent="sendWhatsAppMessage($event)"> con campo honeypot oculto <input type="text" name="website" class="hidden" autocomplete="off" tabindex="-1"> y campos: nombre, telefono, email y mensaje.',
         ];
 
         $selectedInstructions = [];
@@ -696,53 +701,53 @@ EOT;
 
         $customDataNotes = [];
 
-        $services = array_filter($data['services_list'] ?? [], fn($s) => !empty(trim($s['name'] ?? '')));
+        $services = array_filter($data['services_list'] ?? [], fn ($s) => !empty(trim($s['name'] ?? '')));
         if (!empty($services)) {
             $lines = ["SERVICIOS / ELEMENTOS ESPECÍFICOS A MOSTRAR (USA EXACTAMENTE ESTOS):"];
             foreach ($services as $i => $srv) {
-                $desc = !empty($srv['desc']) ? " — Detalle: {$srv['desc']}" : "";
+                $desc    = !empty($srv['desc']) ? " — Detalle: {$srv['desc']}" : "";
                 $lines[] = ($i + 1) . ". {$srv['name']}{$desc}";
             }
             $customDataNotes[] = implode("\n", $lines);
         }
 
-        $steps = array_filter($data['steps_list'] ?? [], fn($s) => !empty(trim($s['title'] ?? '')));
+        $steps = array_filter($data['steps_list'] ?? [], fn ($s) => !empty(trim($s['title'] ?? '')));
         if (!empty($steps)) {
             $lines = ["PASOS EXACTOS PARA LA RUTA / PROCESO (RESPETA ESTE ORDEN):"];
             foreach ($steps as $i => $st) {
-                $num = str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT);
-                $desc = !empty($st['desc']) ? " — Descripción: {$st['desc']}" : "";
+                $num     = str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT);
+                $desc    = !empty($st['desc']) ? " — Descripción: {$st['desc']}" : "";
                 $lines[] = "Paso {$num}: {$st['title']}{$desc}";
             }
             $customDataNotes[] = implode("\n", $lines);
         }
 
-        $pricing = array_filter($data['pricing_list'] ?? [], fn($p) => !empty(trim($p['name'] ?? '')));
+        $pricing = array_filter($data['pricing_list'] ?? [], fn ($p) => !empty(trim($p['name'] ?? '')));
         if (!empty($pricing)) {
             $lines = ["PRODUCTOS / PLANES Y PRECIOS EXACTOS PARA LA TABLA DE PRECIOS:"];
             foreach ($pricing as $plan) {
-                $price = $plan['price'] ?? 'Consultar';
-                $desc = $plan['desc'] ?? '';
+                $price   = $plan['price'] ?? 'Consultar';
+                $desc    = $plan['desc'] ?? '';
                 $lines[] = "- Plan/Producto: {$plan['name']} | Precio: {$price} | Incluye/Descripción: {$desc}";
             }
             $customDataNotes[] = implode("\n", $lines);
         }
 
-        $faqs = array_filter($data['faqs_list'] ?? [], fn($f) => !empty(trim($f['q'] ?? '')));
+        $faqs = array_filter($data['faqs_list'] ?? [], fn ($f) => !empty(trim($f['q'] ?? '')));
         if (!empty($faqs)) {
             $lines = ["PREGUNTAS FRECUENTES EXACTAS A INCLUIR EN EL ACORDEÓN:"];
             foreach ($faqs as $f) {
-                $ans = !empty($f['a']) ? " (Respuesta sugerida: {$f['a']})" : " (Redacta una respuesta clara y profesional)";
+                $ans     = !empty($f['a']) ? " (Respuesta sugerida: {$f['a']})" : " (Redacta una respuesta clara y profesional)";
                 $lines[] = "- Pregunta: {$f['q']}{$ans}";
             }
             $customDataNotes[] = implode("\n", $lines);
         }
 
-        $team = array_filter($data['team_list'] ?? [], fn($m) => !empty(trim($m['name'] ?? '')));
+        $team = array_filter($data['team_list'] ?? [], fn ($m) => !empty(trim($m['name'] ?? '')));
         if (!empty($team)) {
             $lines = ["MIEMBROS DEL EQUIPO / ESPECIALISTAS A MOSTRAR:"];
             foreach ($team as $m) {
-                $role = !empty($m['role']) ? " | Cargo/Especialidad: {$m['role']}" : "";
+                $role    = !empty($m['role']) ? " | Cargo/Especialidad: {$m['role']}" : "";
                 $lines[] = "- {$m['name']}{$role}";
             }
             $customDataNotes[] = implode("\n", $lines);
@@ -773,24 +778,24 @@ EOT;
      */
     protected function buildPostsBlueprint(array $data): string
     {
-        $style = $data['post_style'] ?? 'guia_practica';
+        $style  = $data['post_style'] ?? 'guia_practica';
         $extras = $data['post_extras'] ?? [];
 
         $styleInstruction = match ($style) {
-            'comparativa' => 'Enfoque de comparativa detallada con tabla o tarjetas de pros/contras y recomendación final.',
-            'caso_exito' => 'Enfoque narrativo de caso de estudio: reto inicial, solución aplicada paso a paso y resultados medibles.',
+            'comparativa'        => 'Enfoque de comparativa detallada con tabla o tarjetas de pros/contras y recomendación final.',
+            'caso_exito'         => 'Enfoque narrativo de caso de estudio: reto inicial, solución aplicada paso a paso y resultados medibles.',
             'noticias_tendencia' => 'Enfoque analítico de tendencias actuales, impacto en el sector y recomendaciones accionables.',
-            default => 'Enfoque de guía práctica paso a paso, didáctica, escaneable y orientada a resolver dudas reales.',
+            default              => 'Enfoque de guía práctica paso a paso, didáctica, escaneable y orientada a resolver dudas reales.',
         };
 
         $extrasInstructions = [];
-        if (in_array('summary_box', $extras)) {
-            $extrasInstructions[] = "- Incluye al inicio del artículo un recuadro destacado de 'Puntos Clave / Resumen Ejecutivo' con viñetas.";
+        if (in_array('summary_box', $extras, true)) {
+            $extrasInstructions[] = "- Incluye al inicio del artículo un recuadro destacado de 'Puntos Clave / Resumen Ejecutivo' con viñetas (envuelto en `not-prose`).";
         }
-        if (in_array('faq_section', $extras)) {
-            $extrasInstructions[] = "- Incluye al final una sección de Preguntas Frecuentes (FAQ) con acordeón interactivo en Alpine.js (x-data).";
+        if (in_array('faq_section', $extras, true)) {
+            $extrasInstructions[] = "- Incluye al final una sección de Preguntas Frecuentes (FAQ) con acordeón interactivo en Alpine.js (`x-data`, `x-collapse`, `style=\"display: none;\"`) envuelta en `not-prose`.";
         }
-        if (in_array('cta_banner', $extras)) {
+        if (in_array('cta_banner', $extras, true)) {
             $extrasInstructions[] = "- Incluye al cierre del artículo un banner elegante de Llamado a la Acción (CTA) con la clase `not-prose` en su contenedor principal invitando al lector a contactar o solicitar asesoría.";
         }
 
@@ -816,13 +821,13 @@ EOT;
             'tailwind_config_script',
             'contact_directory_json',
             'turnstile_widget_code',
-            'tailwind_theme_json'
+            'tailwind_theme_json',
         ])->pluck('value', 'key');
 
         $context = [];
 
         if (!empty($settings['tailwind_config_script'])) {
-            $colors = $this->getThemeColors();
+            $colors      = $this->getThemeColors();
             $darkIsDark  = $this->isHexDark($colors['brandDark']);
             $lightIsDark = $this->isHexDark($colors['brandLight']);
             $bgIsDark    = $this->isHexDark($colors['brandBg']);
@@ -839,7 +844,7 @@ EOT;
                 ? 'PROHIBIDO usar text-brandGray sobre fondos oscuros (bg-brandDark, bg-slate-900, bg-slate-950, bg-zinc-950' . ($bgIsDark ? ' o bg-brandBg' : '') . '); en fondos oscuros usa text-slate-300 o text-white/80.'
                 : 'PROHIBIDO usar text-brandGray sobre fondos blancos/claros si queda muy pálido; en fondos claros usa text-slate-600 o text-slate-700.';
 
-            $fontHint = '';
+            $fontHint  = '';
             $themeJson = !empty($settings['tailwind_theme_json'])
                 ? json_decode((string) $settings['tailwind_theme_json'], true)
                 : null;
@@ -853,6 +858,7 @@ EOT;
 
             $context[] = "=== CONFIGURACIÓN DE ESTILO TAILWIND ACTIVA EN EL SITIO (solo referencia; NO copies <link> ni <script> en tu salida) ===\n"
                 . $settings['tailwind_config_script'] . "\n"
+                . $fontHint
                 . "REGLAS ESTRICTAS DE CONTRASTE Y LEGIBILIDAD (OBLIGATORIO — NUNCA VIOLAR):\n"
                 . "1. PROHIBIDO poner texto oscuro sobre fondo oscuro (NUNCA combines `bg-brandDark`, `bg-slate-900`, `bg-slate-950`, `bg-zinc-950` o `bg-black` con `text-brandDark`, `text-gray-900` o `text-slate-900`).\n"
                 . "2. PROHIBIDO poner texto claro sobre fondo claro (NUNCA combines `bg-white` o `bg-slate-50` con `text-white` o `text-slate-200`).\n"
@@ -864,24 +870,34 @@ EOT;
         }
 
         if (!empty($settings['contact_directory_json'])) {
-            $dir = json_decode($settings['contact_directory_json'], true);
+            $dir          = json_decode($settings['contact_directory_json'], true);
             $contactLines = [];
 
-            if (!empty($dir['phones'])) {
+            if (is_array($dir) && !empty($dir['phones'])) {
                 foreach ($dir['phones'] as $p) {
-                    if (empty($p['number'])) continue;
-                    $cleanNum = preg_replace('/[^0-9]/', '', $p['number']);
-                    $flags = [];
-                    if (!empty($p['is_whatsapp'])) $flags[] = "WhatsApp activo (enlace: [https://wa.me/](https://wa.me/){$cleanNum})";
-                    if (!empty($p['is_call'])) $flags[] = "Llamada directa (enlace: tel:+{$cleanNum})";
-                    $contactLines[] = "- Teléfono ({$p['label']}): {$p['number']} [" . implode(' | ', $flags) . "]";
+                    if (empty($p['number'])) {
+                        continue;
+                    }
+                    $label    = trim((string) ($p['label'] ?? 'Principal')) ?: 'Principal';
+                    $cleanNum = preg_replace('/[^0-9]/', '', (string) $p['number']);
+                    $flags    = [];
+                    if (!empty($p['is_whatsapp'])) {
+                        $flags[] = "WhatsApp activo (enlace: https://wa.me/{$cleanNum})";
+                    }
+                    if (!empty($p['is_call'])) {
+                        $flags[] = "Llamada directa (enlace: tel:+{$cleanNum})";
+                    }
+                    $contactLines[] = "- Teléfono ({$label}): {$p['number']} [" . implode(' | ', $flags) . "]";
                 }
             }
 
-            if (!empty($dir['socials'])) {
+            if (is_array($dir) && !empty($dir['socials'])) {
                 foreach ($dir['socials'] as $s) {
-                    if (empty($s['url'])) continue;
-                    $contactLines[] = "- Red Social {$s['network']}: {$s['url']}";
+                    if (empty($s['url'])) {
+                        continue;
+                    }
+                    $network        = trim((string) ($s['network'] ?? 'Red Social')) ?: 'Red Social';
+                    $contactLines[] = "- Red Social {$network}: {$s['url']}";
                 }
             }
 
@@ -986,10 +1002,10 @@ EOT;
     }
 
     /**
-     * Genera metadatos SEO (meta_title, meta_description, meta_keywords, slug)
+     * Genera metadatos SEO (meta_title, meta_description, meta_keywords, slug y excerpt opcional para Blog)
      * y opcionalmente Imagen OG (16:9) y Favicon específico (1:1) según el contenido real o explicación libre.
      */
-    public function generateSeo(Request $request, GeminiService$gemini)
+    public function generateSeo(Request $request, GeminiService $gemini)
     {
         if (!$gemini->isEnabled()) {
             return response()->json([
@@ -1000,30 +1016,32 @@ EOT;
 
         @set_time_limit(180);
 
-        $validated =$request->validate([
-            'page_type'          => 'required|in:home,service,contact,about,pricing,catalog,landing,guide,legal,custom',
+        $validated = $request->validate([
+            'page_type'          => 'required|in:home,service,contact,about,pricing,catalog,landing,guide,legal,custom,blog_post,blog_guide,blog_comparativa,blog_caso_exito,blog_noticias',
             'page_title'         => 'nullable|string|max:255',
             'page_slug'          => 'nullable|string|max:255',
-            'content_text'       => 'nullable|string|max:12000',
+            'content_text'       => 'nullable|string|max:16000',
             'free_description'   => 'nullable|string|max:2000',
             'extra_notes'        => 'nullable|string|max:1000',
             'og_style_note'      => 'nullable|string|max:500',
             'favicon_style_note' => 'nullable|string|max:500',
             'model'              => 'required|string',
             'generate_meta'      => 'boolean',
+            'generate_excerpt'   => 'boolean',
             'generate_og_image'  => 'boolean',
             'generate_favicon'   => 'boolean',
             'is_edit'            => 'boolean',
         ]);
 
-        $genMeta    =$request->boolean('generate_meta');
-        $genOg      =$request->boolean('generate_og_image');
-        $genFavicon =$request->boolean('generate_favicon');
+        $genMeta    = $request->boolean('generate_meta');
+        $genExcerpt = $request->boolean('generate_excerpt');
+        $genOg      = $request->boolean('generate_og_image');
+        $genFavicon = $request->boolean('generate_favicon');
 
-        if (!$genMeta && !$genOg && !$genFavicon) {
+        if (!$genMeta && !$genExcerpt && !$genOg && !$genFavicon) {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Selecciona al menos una opción (Metadatos SEO, Imagen OG o Favicon).',
+                'message' => 'Selecciona al menos una opción (Metadatos SEO, Excerpt, Imagen OG o Favicon).',
             ], 422);
         }
 
@@ -1031,10 +1049,10 @@ EOT;
         $freeDesc    = trim((string) ($validated['free_description'] ?? ''));
         $pageTitle   = trim((string) ($validated['page_title'] ?? ''));
 
-        if ($contentText === '' && $freeDesc === '' &&$pageTitle === '') {
+        if ($contentText === '' && $freeDesc === '' && $pageTitle === '') {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Escribe al menos el título de la página o una explicación libre para generar la configuración SEO.',
+                'message' => 'Escribe al menos el título o una explicación libre para generar la configuración SEO.',
             ], 422);
         }
 
@@ -1042,67 +1060,91 @@ EOT;
             ->pluck('value', 'key');
         $siteName = trim((string) ($settings['site_name'] ?? config('app.name')));
         $siteDesc = trim((string) ($settings['site_description'] ?? ''));
-        $colors   =$this->getThemeColors();
+        $colors   = $this->getThemeColors();
 
         $typeGuides = [
-            'home'    => 'Página de Inicio (Home): posiciona la propuesta de valor global, marca principal, giro y ciudad/cobertura si aplica.',
-            'service' => 'Página de Servicio: enfoca título y descripción en el servicio concreto, beneficio principal y llamado a cotizar/agendar.',
-            'contact' => 'Página de Contacto: resalta atención rápida, canales (WhatsApp/llamada/correo), horarios o cobertura y facilidad para cotizar.',
-            'about'   => 'Página Nosotros / Corporativa: destaca trayectoria, confianza, diferenciadores, misión y respaldo de la marca.',
-            'pricing' => 'Página de Planes / Precios: comunica transparencia, paquetes disponibles, qué incluyen y llamado a comparar o cotizar.',
-            'catalog' => 'Vitrina / Catálogo: resalta variedad de productos/categorías y facilidad de pedido o cotización.',
-            'landing' => 'Landing Page de Campaña / Ads: alta relevancia comercial, beneficio inmediato, prueba social y CTA claro orientado a conversión.',
-            'guide'   => 'Página Guía / Informativa: resuelve la intención de búsqueda principal con claridad y autoridad.',
-            'legal'   => 'Página Legal (Aviso de Privacidad / Términos): título y descripción claros, sobrios y fieles a la marca (sin exageraciones comerciales).',
-            'custom'  => 'Página Personalizada: alinea metadatos y visuales con el objetivo principal descrito.',
+            'home'             => 'Página de Inicio (Home): posiciona la propuesta de valor global, marca principal, giro y ciudad/cobertura si aplica.',
+            'service'          => 'Página de Servicio: enfoca título y descripción en el servicio concreto, beneficio principal y llamado a cotizar/agendar.',
+            'contact'          => 'Página de Contacto: resalta atención rápida, canales (WhatsApp/llamada/correo), horarios o cobertura y facilidad para cotizar.',
+            'about'            => 'Página Nosotros / Corporativa: destaca trayectoria, confianza, diferenciadores, misión y respaldo de la marca.',
+            'pricing'          => 'Página de Planes / Precios: comunica transparencia, paquetes disponibles, qué incluyen y llamado a comparar o cotizar.',
+            'catalog'          => 'Vitrina / Catálogo: resalta variedad de productos/categorías y facilidad de pedido o cotización.',
+            'landing'          => 'Landing Page de Campaña / Ads: alta relevancia comercial, beneficio inmediato, prueba social y CTA claro orientado a conversión.',
+            'guide'            => 'Página Guía / Informativa: resuelve la intención de búsqueda principal con claridad y autoridad.',
+            'legal'            => 'Página Legal (Aviso de Privacidad / Términos): título y descripción claros, sobrios y fieles a la marca (sin exageraciones comerciales).',
+            'custom'           => 'Página Personalizada: alinea metadatos y visuales con el objetivo principal descrito.',
+            'blog_post'        => 'Artículo de Blog: responde la intención de búsqueda informativa o comercial del lector con claridad, palabra clave al inicio del título y gancho natural para aumentar clics.',
+            'blog_guide'       => 'Guía Práctica / Tutorial de Blog: promete pasos claros, solución accionable y valor práctico directo en el título y descripción.',
+            'blog_comparativa' => 'Comparativa de Blog: usa términos de evaluación (vs., diferencias, cuál elegir, pros y contras) orientados a decisión.',
+            'blog_caso_exito'  => 'Caso de Estudio / Éxito de Blog: resalta el reto resuelto, enfoque aplicado y tipo de resultado descrito (sin inventar cifras).',
+            'blog_noticias'    => 'Artículo de Tendencias / Novedades: comunica relevancia actual, impacto y qué debe saber el lector.',
         ];
-        $pageTypeGuide =$typeGuides[$validated['page_type']] ?? $typeGuides['custom'];
+        $pageTypeGuide = $typeGuides[$validated['page_type']] ?? $typeGuides['custom'];
 
-        $contextBlocks = [];
+        $contextBlocks   = [];
         $contextBlocks[] = "MARCA / SITIO: {$siteName}" . ($siteDesc !== '' ? " — {$siteDesc}" : '');
         $contextBlocks[] = "COLORES DE MARCA (para prompts visuales): brandDark={$colors['brandDark']}, brandLight={$colors['brandLight']}, brandBg={$colors['brandBg']}.";
-        $contextBlocks[] = "TIPO DE PÁGINA: {$pageTypeGuide}";
-        if ($pageTitle !== '') {$contextBlocks[] = "TÍTULO ACTUAL EN EDITOR: {$pageTitle}";
+        $contextBlocks[] = "TIPO DE CONTENIDO: {$pageTypeGuide}";
+
+        if ($pageTitle !== '') {
+            $contextBlocks[] = "TÍTULO ACTUAL EN EDITOR: {$pageTitle}";
         }
-        if (!empty($validated['page_slug'])) {$contextBlocks[] = "SLUG ACTUAL: {$validated['page_slug']}";
+        if (!empty($validated['page_slug'])) {
+            $contextBlocks[] = "SLUG ACTUAL: {$validated['page_slug']}";
         }
-        if ($contentText !== '') {$contextBlocks[] = "=== CONTENIDO REAL EXTRAÍDO DE LA PÁGINA ===\n{$contentText}";
+        if ($contentText !== '') {
+            $contextBlocks[] = "=== CONTENIDO REAL EXTRAÍDO ===\n{$contentText}";
         }
-        if ($freeDesc !== '') {$contextBlocks[] = "=== EXPLICACIÓN LIBRE / CONTEXTO DEL USUARIO ===\n{$freeDesc}";
+        if ($freeDesc !== '') {
+            $contextBlocks[] = "=== EXPLICACIÓN LIBRE / CONTEXTO DEL USUARIO ===\n{$freeDesc}";
         }
-        if (!empty($validated['extra_notes'])) {$contextBlocks[] = "=== NOTAS ADICIONALES (CIUDAD, AUDIENCIA, TONO, CTA) ===\n{$validated['extra_notes']}";
+        if (!empty($validated['extra_notes'])) {
+            $contextBlocks[] = "=== NOTAS ADICIONALES (PALABRA CLAVE, AUDIENCIA, CIUDAD, TONO) ===\n{$validated['extra_notes']}";
         }
 
         try {
-            $result     = [];$properties = [];
-            $required   = [];$tasks      = [];
+            $result     = [];
+            $properties = [];
+            $required   = [];
+            $tasks      = [];
 
-            if ($genMeta) {$tasks[] = <<<EOT
+            if ($genMeta) {
+                $tasks[] = <<<EOT
 METADATOS SEO (en español, fieles al contenido real, sin inventar precios ni métricas que no estén en el texto):
 - `meta_title`: 50 a 60 caracteres, incluye la palabra clave principal al inicio y el nombre de la marca ({$siteName}) si cabe con naturalidad.
 - `meta_description`: 135 a 155 caracteres, persuasiva, con propuesta de valor y un llamado a la acción claro.
 - `meta_keywords`: 5 a 8 frases clave relevantes separadas por coma, en minúsculas y sin repetir en exceso.
 - `slug`: URL amigable en minúsculas con guiones, corta y descriptiva (sin acentos ni caracteres especiales).
 EOT;
-                $properties['meta_title']       = ['type' => 'STRING'];$properties['meta_description'] = ['type' => 'STRING'];
-                $properties['meta_keywords']    = ['type' => 'STRING'];$properties['slug']             = ['type' => 'STRING'];
+                $properties['meta_title']       = ['type' => 'STRING'];
+                $properties['meta_description'] = ['type' => 'STRING'];
+                $properties['meta_keywords']    = ['type' => 'STRING'];
+                $properties['slug']             = ['type' => 'STRING'];
                 array_push($required, 'meta_title', 'meta_description', 'meta_keywords', 'slug');
+            }
+
+            if ($genExcerpt) {
+                $tasks[] = "- `excerpt`: redacta en español un resumen editorial atractivo de 2 líneas (140 a 190 caracteres) para la tarjeta del listado del blog, distinto a la meta descripción si conviene y sin HTML ni emojis.";
+                $properties['excerpt'] = ['type' => 'STRING'];
+                $required[] = 'excerpt';
             }
 
             if ($genOg) {
                 $ogExtra = !empty($validated['og_style_note']) ? " Indicación visual del usuario: {$validated['og_style_note']}" : '';
-                $tasks[] = "- `og_image_prompt`: escribe en INGLÉS un prompt fotográfico o editorial detallado (formato horizontal 16:9 / 1200x630 para compartir en WhatsApp, Facebook y LinkedIn) usando la paleta ({$colors['brandDark']} y {$colors['brandLight']}), composición limpia y SIN texto incrustado ni logotipos inventados.{$ogExtra}";
-                $properties['og_image_prompt'] = ['type' => 'STRING'];$required[] = 'og_image_prompt';
+                $tasks[] = "- `og_image_prompt`: escribe en INGLÉS un prompt fotográfico o editorial detallado (formato horizontal 16:9 / 1200x630 para portada/redes sociales) usando la paleta ({$colors['brandDark']} y {$colors['brandLight']}), composición limpia y SIN texto incrustado ni logotipos inventados.{$ogExtra}";
+                $properties['og_image_prompt'] = ['type' => 'STRING'];
+                $required[] = 'og_image_prompt';
             }
 
             if ($genFavicon) {
                 $favExtra = !empty($validated['favicon_style_note']) ? " Indicación visual del usuario: {$validated['favicon_style_note']}" : '';
                 $tasks[] = "- `favicon_prompt`: escribe en INGLÉS un prompt para un ícono/emblema minimalista cuadrado (1:1), de alto contraste, reconocible a 32x32 px, estilo vector plano moderno con colores ({$colors['brandDark']} y {$colors['brandLight']}) sobre fondo sólido limpio y SIN palabras ni texto pequeño.{$favExtra}";
-                $properties['favicon_prompt'] = ['type' => 'STRING'];$required[] = 'favicon_prompt';
+                $properties['favicon_prompt'] = ['type' => 'STRING'];
+                $required[] = 'favicon_prompt';
             }
 
             $prompt = "Actúa como un Especialista Senior en SEO Técnico y Director de Arte Digital.\n"
-                . "Genera únicamente el objeto JSON solicitado con base en la información de la página.\n\n"
+                . "Genera únicamente el objeto JSON solicitado con base en la información proporcionada.\n\n"
                 . implode("\n\n", $contextBlocks)
                 . "\n\n=== TAREAS SOLICITADAS ===\n"
                 . implode("\n", $tasks);
@@ -1113,43 +1155,50 @@ EOT;
                 'required'   => array_values(array_unique($required)),
             ];
 
-            $aiData =$gemini->generate($prompt, 'pages_seo',$validated['model'], $schema);$result = array_merge($result,$aiData);
+            $isBlog    = str_starts_with($validated['page_type'], 'blog_');
+            $seoModule = $isBlog ? 'posts_seo' : 'pages_seo';
+            $imgModule = $isBlog ? 'posts_seo_og' : 'pages_seo_og';
 
-            $topicLabel = $pageTitle !== '' ?$pageTitle : ($siteName !== '' ?$siteName : 'pagina');
+            $aiData = $gemini->generate($prompt, $seoModule, $validated['model'], $schema);
+            $result = array_merge($result, $aiData);
+
+            $topicLabel = $pageTitle !== '' ? $pageTitle : ($siteName !== '' ? $siteName : 'contenido');
 
             // Imagen OG opcional (16:9)
             if ($genOg && !empty($result['og_image_prompt'])) {
                 try {
-                    $result['og_image_url'] =$gemini->generateImage(
-                        $result['og_image_prompt'],$topicLabel . '-og',
-                        'pages_seo_og',
+                    $result['og_image_url'] = $gemini->generateImage(
+                        $result['og_image_prompt'],
+                        $topicLabel . '-og',
+                        $imgModule,
                         '16:9'
                     );
                 } catch (AiInsufficientBalanceException $imgBalEx) {
-                    if (!$genMeta && !$genFavicon) {
+                    if (!$genMeta && !$genExcerpt && !$genFavicon) {
                         throw $imgBalEx;
                     }
-                    $result['og_image_warning'] =$imgBalEx->getMessage();
+                    $result['og_image_warning'] = $imgBalEx->getMessage();
                 } catch (Exception $imgEx) {
-                    $result['og_image_warning'] = 'No se pudo generar la Imagen OG: ' .$imgEx->getMessage();
+                    $result['og_image_warning'] = 'No se pudo generar la imagen: ' . $imgEx->getMessage();
                 }
             }
 
             // Favicon específico opcional (1:1)
             if ($genFavicon && !empty($result['favicon_prompt'])) {
                 try {
-                    $result['favicon_url'] =$gemini->generateImage(
-                        $result['favicon_prompt'],$topicLabel . '-favicon',
+                    $result['favicon_url'] = $gemini->generateImage(
+                        $result['favicon_prompt'],
+                        $topicLabel . '-favicon',
                         'pages_seo_favicon',
                         '1:1'
                     );
                 } catch (AiInsufficientBalanceException $favBalEx) {
-                    if (!$genMeta && empty($result['og_image_url'])) {
+                    if (!$genMeta && !$genExcerpt && empty($result['og_image_url'])) {
                         throw $favBalEx;
                     }
-                    $result['favicon_warning'] =$favBalEx->getMessage();
+                    $result['favicon_warning'] = $favBalEx->getMessage();
                 } catch (Exception $favEx) {
-                    $result['favicon_warning'] = 'No se pudo generar el Favicon: ' .$favEx->getMessage();
+                    $result['favicon_warning'] = 'No se pudo generar el Favicon: ' . $favEx->getMessage();
                 }
             }
 
