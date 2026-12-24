@@ -2,10 +2,33 @@
     $seoAllSettings = \App\Models\Setting::pluck('value', 'key')->toArray();
 
     $seoAiEnabled = ($seoAllSettings['ai_enabled'] ?? '0') === '1';
+    if (class_exists(\App\Services\GeminiService::class)) {
+        try {
+            $seoAiEnabled = app(\App\Services\GeminiService::class)->isEnabled();
+        } catch (\Throwable $e) {
+            // Mantiene el respaldo basado en settings si el servicio no puede resolverse
+        }
+    }
+
     $seoAiModels  = class_exists(\App\Services\GeminiService::class)
         ? \App\Services\GeminiService::availableModels()
         : [];
-    $seoDefaultModel = $seoAllSettings['ai_default_model'] ?? 'gemini-3.8-flash';
+
+    $seoLegacyModels = [
+        'gemini-2.5-flash'      => 'gemini-3.8-flash',
+        'gemini-2.5-flash-lite' => 'gemini-3.5-flash-lite',
+        'gemini-2.5-pro'        => 'gemini-3.1-pro-preview',
+    ];
+    $seoDefaultModel = trim((string) ($seoAllSettings['ai_default_model'] ?? 'gemini-3.8-flash'));
+    if ($seoDefaultModel === '') {
+        $seoDefaultModel = 'gemini-3.8-flash';
+    }
+    if (isset($seoLegacyModels[$seoDefaultModel])) {
+        $seoDefaultModel = $seoLegacyModels[$seoDefaultModel];
+    }
+    if (!empty($seoAiModels) && !array_key_exists($seoDefaultModel, $seoAiModels)) {
+        $seoDefaultModel = (string) array_key_first($seoAiModels);
+    }
 
     $seoTenant = null;
     if (class_exists(\App\Services\TenantContext::class)) {
@@ -21,11 +44,12 @@
 
     $seoDomain = parse_url(url('/'), PHP_URL_HOST) ?: 'tusitio.com';
     if ($seoTenant && !empty($seoTenant->custom_domain)) {
-        $seoDomain = preg_replace('#^https?://#i', '', trim((string) $seoTenant->custom_domain));
+        $seoDomain = rtrim(preg_replace('#^https?://#i', '', trim((string) $seoTenant->custom_domain)), '/');
     }
 
-    $seoGlobalFaviconUrl = !empty($seoAllSettings['favicon'])
-        ? asset('storage/' . ltrim((string) $seoAllSettings['favicon'], '/'))
+    $seoRawFavicon = trim((string) ($seoAllSettings['favicon'] ?? ''));
+    $seoGlobalFaviconUrl = $seoRawFavicon !== ''
+        ? (preg_match('#^https?://#i', $seoRawFavicon) ? $seoRawFavicon : asset('storage/' . ltrim($seoRawFavicon, '/')))
         : '';
 
     $seoThemeColors = [
@@ -177,7 +201,7 @@
                 </button>
             @else
                 <span class="inline-flex items-center gap-1.5 bg-gray-100 text-gray-500 border border-gray-200 text-[11px] font-semibold px-3 py-2 rounded-xl whitespace-nowrap"
-                      title="La IA interna está desactivada en Configuración Global; usa Prompt SEO">
+                      title="La IA interna está desactivada o falta configurar la API Key en Configuración Global; usa Prompt SEO">
                     <i class="fa-solid fa-circle-info"></i> IA interna apagada
                 </span>
             @endif
@@ -199,7 +223,7 @@
                 <span x-text="metaTitle.length + ' / 60 · ' + metaDescription.length + ' / 155'"></span>
             </div>
             <div class="text-[11px] text-slate-600 flex items-center gap-1.5 truncate">
-                <img :src="cfg.global_favicon_url" x-show="cfg.global_favicon_url" class="w-4 h-4 rounded-sm object-cover shrink-0">
+                <img :src="cfg.global_favicon_url" x-show="cfg.global_favicon_url" style="display: none;" class="w-4 h-4 rounded-sm object-cover shrink-0">
                 <span class="font-medium text-slate-800" x-text="cfg.site_name"></span>
                 <span class="text-slate-400">›</span>
                 <span class="font-mono text-slate-500 truncate" x-text="previewUrlPath"></span>
@@ -325,20 +349,20 @@
                         <i class="fa-solid fa-layer-group"></i> Del contenido
                     </button>
 
-                    <button type="button" x-show="editorFeaturedImage.trim() && ogImagePath.trim() !== editorFeaturedImage.trim()"
+                    <button type="button" x-show="editorFeaturedImage.trim() && ogImagePath.trim() !== editorFeaturedImage.trim()" style="display: none;"
                             @click="copyFeaturedToOg()"
                             class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-xl flex items-center gap-1.5 text-xs font-bold transition whitespace-nowrap">
                         <i class="fa-solid fa-copy"></i> Usar Portada
                     </button>
 
-                    <button type="button" x-show="ogImagePath.trim()"
+                    <button type="button" x-show="ogImagePath.trim()" style="display: none;"
                             @click="copyOgToFeatured()"
                             class="bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 px-3 py-2 rounded-xl flex items-center gap-1.5 text-xs font-bold transition whitespace-nowrap"
                             title="Copiar esta imagen también al campo Imagen de Portada">
                         <i class="fa-solid fa-arrow-up-from-bracket"></i> Usar como Portada
                     </button>
 
-                    <button type="button" x-show="ogImagePath.trim()" @click="setOgImage('')"
+                    <button type="button" x-show="ogImagePath.trim()" style="display: none;" @click="setOgImage('')"
                             class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap">
                         Limpiar
                     </button>
@@ -389,7 +413,7 @@
                 <div class="flex-1 overflow-y-auto p-5 bg-gray-50/40">
                     <div x-show="detectedContentImages.length === 0" class="text-center py-10 text-xs text-gray-500">
                         <i class="fa-regular fa-images text-3xl text-gray-300 mb-2"></i>
-                        <p>No se encontraron etiquetas <code class="font-mono"><img></code> dentro del cuerpo del artículo.</p>
+                        <p>No se encontraron etiquetas <code class="font-mono">&lt;img&gt;</code> dentro del cuerpo del artículo.</p>
                         <p class="mt-1">Usa <strong>Biblioteca</strong>, <strong>Usar Portada</strong> o <strong>Generar SEO con IA</strong>.</p>
                     </div>
                     <div x-show="detectedContentImages.length > 0" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -441,7 +465,7 @@
                          :class="hasContentDetected ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'">
                         <div class="flex items-center gap-2 min-w-0">
                             <i class="fa-solid" :class="hasContentDetected ? 'fa-circle-check text-emerald-600' : 'fa-triangle-exclamation text-amber-600'"></i>
-                            <span x-show="hasContentDetected">
+                            <span x-show="hasContentDetected" style="display: none;">
                                 <strong>Contenido detectado:</strong> <span x-text="contentStats.words"></span> palabras · <span x-text="contentStats.headings"></span> H2/H3 · <span x-text="detectedContentImages.length"></span> img.
                             </span>
                             <span x-show="!hasContentDetected">
@@ -493,7 +517,7 @@
                             <span x-text="hasContentDetected ? 'Palabra clave / enfoque adicional (opcional)' : 'Explicación libre del artículo * (editor vacío)'"></span>
                         </label>
                         <textarea x-model="freeDescription" rows="3"
-                                  :placeholder="hasContentDetected ? 'Ej. Prioriza la keyword "chatbot whatsapp pyme" y enfoca para lectores en México.' : 'Ej. Guía paso a paso sobre cómo automatizar citas por WhatsApp en clínicas dentales usando IA.'"
+                                  :placeholder="freeDescriptionPlaceholder"
                                   class="w-full px-3.5 py-2.5 bg-gray-50 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-brandLight"></textarea>
                     </div>
 
@@ -579,7 +603,7 @@
                         </button>
                         <button type="button" @click="runInternalSeoAi()" :disabled="aiLoading"
                                 class="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-md transition flex items-center gap-2">
-                            <i class="fa-solid fa-spinner fa-spin" x-show="aiLoading"></i>
+                            <i class="fa-solid fa-spinner fa-spin" x-show="aiLoading" style="display: none;"></i>
                             <i class="fa-solid fa-wand-magic-sparkles" x-show="!aiLoading"></i>
                             <span x-text="aiLoading ? 'Generando SEO...' : 'Generar y Aplicar'"></span>
                         </button>
@@ -643,7 +667,7 @@
                                  :class="hasContentDetected ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'">
                                 <div class="flex items-center gap-2 min-w-0">
                                     <i class="fa-solid" :class="hasContentDetected ? 'fa-circle-check text-emerald-600' : 'fa-triangle-exclamation text-amber-600'"></i>
-                                    <span x-show="hasContentDetected">
+                                    <span x-show="hasContentDetected" style="display: none;">
                                         <strong>Contenido detectado:</strong> <span x-text="contentStats.words"></span> palabras · <span x-text="contentStats.headings"></span> H2/H3.
                                     </span>
                                     <span x-show="!hasContentDetected">
@@ -794,7 +818,7 @@
     </template>
 </div>
 
-<script type="application/json" id="cms-post-seo-config">{!! json_encode($postSeoInit, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
+<script type="application/json" id="cms-post-seo-config">{!! json_encode($postSeoInit, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
 
 @once
 @verbatim
@@ -879,6 +903,7 @@ function postSeoPanel() {
         lastOgPrompt: '',
         contentImgPickerOpen: false,
         toastMsg: '',
+        _toastTimer: null,
 
         init() {
             try {
@@ -918,7 +943,8 @@ function postSeoPanel() {
 
         flashToast(msg) {
             this.toastMsg = msg;
-            setTimeout(() => { this.toastMsg = ''; }, 5000);
+            clearTimeout(this._toastTimer);
+            this._toastTimer = setTimeout(() => { this.toastMsg = ''; }, 5000);
         },
 
         handleEscape() {
@@ -937,6 +963,12 @@ function postSeoPanel() {
 
         get hasContentDetected() {
             return this.extractedText.trim().length >= 25;
+        },
+
+        get freeDescriptionPlaceholder() {
+            return this.hasContentDetected
+                ? 'Ej. Prioriza la keyword "chatbot whatsapp pyme" y enfoca para lectores en México.'
+                : 'Ej. Guía paso a paso sobre cómo automatizar citas por WhatsApp en clínicas dentales usando IA.';
         },
 
         get keywordChips() {
@@ -1015,7 +1047,7 @@ function postSeoPanel() {
         detectArticleType(title, slug) {
             const raw = `${slug || ''} ${title || ''}`.toLowerCase()
                 .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            if (/(comparativa| vs |versus|diferencia|cual elegir)/.test(raw)) return 'blog_comparativa';
+            if (/(comparativa|\bvs\.?\b|versus|diferencia|cual elegir)/.test(raw)) return 'blog_comparativa';
             if (/(caso de exito|caso de estudio|historia de exito)/.test(raw)) return 'blog_caso_exito';
             if (/(noticia|tendencia|novedad|actualizacion)/.test(raw)) return 'blog_noticias';
             if (/(guia|como |tutorial|paso a paso|tips|manual|checklist)/.test(raw)) return 'blog_guide';
@@ -1325,15 +1357,20 @@ function postSeoPanel() {
             let raw = (this.pastedJson || '').trim();
             if (!raw) return;
 
-            raw = raw
-                .replace(/^\s*```(?:json)?\s*\n?/i, '')
-                .replace(/\n?\s*```\s*$/i, '')
-                .trim();
+            const jsonBlockMatch = raw.match(/```json\s*\n?([\s\S]*?)```/i);
+            if (jsonBlockMatch) {
+                raw = jsonBlockMatch[1].trim();
+            } else {
+                raw = raw
+                    .replace(/^\s*```(?:json)?\s*\n?/i, '')
+                    .replace(/\n?\s*```\s*$/i, '')
+                    .trim();
 
-            const firstBrace = raw.indexOf('{');
-            const lastBrace  = raw.lastIndexOf('}');
-            if (firstBrace > -1 && lastBrace > firstBrace) {
-                raw = raw.slice(firstBrace, lastBrace + 1);
+                const firstBrace = raw.indexOf('{');
+                const lastBrace  = raw.lastIndexOf('}');
+                if (firstBrace > -1 && lastBrace > firstBrace) {
+                    raw = raw.slice(firstBrace, lastBrace + 1);
+                }
             }
 
             let parsed = null;
@@ -1341,6 +1378,11 @@ function postSeoPanel() {
                 parsed = JSON.parse(raw);
             } catch (e) {
                 this.pasteError = 'No se detectó un JSON válido. Copia el bloque completo entre { y }.';
+                return;
+            }
+
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                this.pasteError = 'El JSON debe ser un objeto con llaves { ... }.';
                 return;
             }
 

@@ -45,7 +45,7 @@
                 'raw'       => $raw,
                 'display'   => $display,
                 'call_href' => 'tel:' . $mx10,
-                'wa_href'   => '[https://wa.me/521](https://wa.me/521)' . $mx10,
+                'wa_href'   => 'https://wa.me/521' . $mx10,
             ];
         }
 
@@ -53,7 +53,7 @@
             'raw'       => $raw,
             'display'   => $raw,
             'call_href' => 'tel:+' . $digits,
-            'wa_href'   => '[https://wa.me/](https://wa.me/)' . $digits,
+            'wa_href'   => 'https://wa.me/' . $digits,
         ];
     };
 
@@ -76,8 +76,7 @@
         'brandGray'  => '#606060',
         'brandBg'    => '#FBFBFE',
     ];
-    $themeFont = 'Plus Jakarta Sans';
-
+    $themeFont        = 'Plus Jakarta Sans';
     $themeHeadingFont = '';
 
     if (!empty($allSettings['tailwind_theme_json'])) {
@@ -208,9 +207,13 @@
 
     // 5. Enlaces internos reales del tenant activo (Páginas, Blog, Catálogo)
     $internalLinks = [];
-    $pushLink = function (string $group, string $label, string $url) use (&$internalLinks) {
+    $seenLinkUrls  = [];
+    $pushLink = function (string $group, string $label, string $url) use (&$internalLinks, &$seenLinkUrls) {
         $url = trim($url);
         if ($url === '') return;
+        $key = strtolower($url);
+        if (isset($seenLinkUrls[$key])) return;
+        $seenLinkUrls[$key] = true;
         $internalLinks[] = [
             'group' => $group,
             'label' => trim($label),
@@ -273,24 +276,24 @@
     } catch (\Throwable $e) {}
 
     $postPromptPayload = [
-        'tenant_id'        => $activeTenantId,
-        'is_edit'          => $isEditPost,
-        'post_id'          => $postId,
-        'default_mode'     => $defaultMode,
-        'site_name'        => trim((string) ($allSettings['site_name'] ?? config('app.name'))),
-        'site_description' => trim((string) ($allSettings['site_description'] ?? '')),
-        'editorial_voice'  => trim((string) ($allSettings['ai_prompt_posts'] ?? '')),
-        'design_system'    => $designSystem,
-        'theme_colors'     => $themeColors,
-        'theme_font'       => $themeFont,
+        'tenant_id'          => $activeTenantId,
+        'is_edit'            => $isEditPost,
+        'post_id'            => $postId,
+        'default_mode'       => $defaultMode,
+        'site_name'          => trim((string) ($allSettings['site_name'] ?? config('app.name'))),
+        'site_description'   => trim((string) ($allSettings['site_description'] ?? '')),
+        'editorial_voice'    => trim((string) ($allSettings['ai_prompt_posts'] ?? '')),
+        'design_system'      => $designSystem,
+        'theme_colors'       => $themeColors,
+        'theme_font'         => $themeFont,
         'theme_heading_font' => $themeHeadingFont,
-        'contrast_rules'   => $contrastRules,
-        'phones'           => $phonesList,
-        'socials'          => $socialsList,
-        'contact_email'    => trim((string) ($allSettings['contact_email'] ?? '')),
-        'categories'       => $blogCategories,
-        'internal_links'   => $internalLinks,
-        'media_api_url'    => route('admin.media.api'),
+        'contrast_rules'     => $contrastRules,
+        'phones'             => $phonesList,
+        'socials'            => $socialsList,
+        'contact_email'      => trim((string) ($allSettings['contact_email'] ?? '')),
+        'categories'         => $blogCategories,
+        'internal_links'     => $internalLinks,
+        'media_api_url'      => route('admin.media.api'),
     ];
 @endphp
 
@@ -465,10 +468,6 @@
                                         class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2">
                                     <i class="fa-solid fa-layer-group"></i>
                                     <span>2. Estructura & Marca</span>
-                                    <span class="text-[11px] font-semibold text-brandDark bg-purple-50 border border-brandLight/30 px-2.5 py-1 rounded-lg">
-                                            <i class="fa-solid fa-font mr-1 text-[10px]"></i>
-                                            <span x-text="cfg.theme_heading_font ? (cfg.theme_heading_font + ' / ' + (cfg.theme_font || 'Sans')) : (cfg.theme_font || 'Sans')"></span>
-                                        </span>
                                 </button>
 
                                 <button type="button" @click="stepTab = 'multimedia'"
@@ -476,7 +475,7 @@
                                         class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2">
                                     <i class="fa-solid fa-photo-film"></i>
                                     <span>3. Imágenes & Videos</span>
-                                    <span x-show="(newImages.length + newVideos.length + detectedImages.length + detectedVideos.length) > 0"
+                                    <span x-show="(newImages.length + newVideos.length) > 0" style="display: none;"
                                           class="px-1.5 py-0.5 rounded-md text-[10px] font-black"
                                           :class="stepTab === 'multimedia' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'"
                                           x-text="newImages.length + newVideos.length"></span>
@@ -487,7 +486,7 @@
                                         class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2">
                                     <i class="fa-solid fa-link"></i>
                                     <span>4. Enlaces Internos</span>
-                                    <span x-show="selectedLinks.length > 0"
+                                    <span x-show="selectedLinks.length > 0" style="display: none;"
                                           class="px-1.5 py-0.5 rounded-md text-[10px] font-black"
                                           :class="stepTab === 'enlaces' ? 'bg-white/20 text-white' : 'bg-purple-100 text-brandDark'"
                                           x-text="selectedLinks.length"></span>
@@ -534,7 +533,7 @@
                                     </div>
 
                                     <!-- Detector en vivo del contenido actual del editor -->
-                                    <div x-show="workMode === 'expand' || hasCurrentHtml"
+                                    <div x-show="workMode === 'expand' || hasCurrentHtml" style="display: none;"
                                          class="p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2"
                                          :class="hasCurrentHtml ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'">
                                         <div class="flex items-center gap-2 min-w-0">
@@ -649,13 +648,13 @@
                                         <label class="block text-xs font-black uppercase tracking-wider text-brandDark">
                                             <span x-text="workMode === 'expand' ? '¿Qué quieres profundizar o mejorar?' : (workMode === 'snippet' ? 'Describe el bloque que deseas agregar *' : 'Enfoque, puntos obligatorios o notas (opcional)')"></span>
                                         </label>
-                                        <button type="button" x-show="instructions.trim()" @click="instructions = ''"
+                                        <button type="button" x-show="instructions.trim()" style="display: none;" @click="instructions = ''"
                                                 class="text-[11px] text-gray-400 hover:text-red-500 font-semibold">
                                             Limpiar
                                         </button>
                                     </div>
 
-                                    <div class="flex flex-wrap gap-1.5" x-show="workMode === 'expand'">
+                                    <div class="flex flex-wrap gap-1.5" x-show="workMode === 'expand'" style="display: none;">
                                         <button type="button" @click="appendChip('Profundiza cada H2 existente agregando explicaciones prácticas, pasos accionables y errores comunes a evitar.')"
                                                 class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition">+ Profundizar secciones</button>
                                         <button type="button" @click="appendChip('Agrega ejemplos concretos y casos reales ilustrativos (sin inventar cifras falsas ni clientes ficticios).')"
@@ -670,7 +669,7 @@
                                                 class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 text-[11px] font-bold transition">+ Más escaneable</button>
                                     </div>
 
-                                    <div class="flex flex-wrap gap-1.5" x-show="workMode === 'snippet'">
+                                    <div class="flex flex-wrap gap-1.5" x-show="workMode === 'snippet'" style="display: none;">
                                         <button type="button" @click="appendChip('Un recuadro destacado de Puntos Clave / Resumen Ejecutivo envuelto en not-prose.')"
                                                 class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold transition">Puntos Clave</button>
                                         <button type="button" @click="appendChip('Una tabla comparativa responsiva envuelta en not-prose con scroll horizontal en móvil.')"
@@ -771,7 +770,7 @@
                                         </div>
                                         <span class="text-[11px] font-semibold text-brandDark bg-purple-50 border border-brandLight/30 px-2.5 py-1 rounded-lg">
                                             <i class="fa-solid fa-font mr-1 text-[10px]"></i>
-                                            <span x-text="cfg.theme_font || 'Sans'"></span>
+                                            <span x-text="cfg.theme_heading_font ? (cfg.theme_heading_font + ' / ' + (cfg.theme_font || 'Sans')) : (cfg.theme_font || 'Sans')"></span>
                                         </span>
                                     </div>
 
@@ -1231,7 +1230,7 @@
     </template>
 </div>
 
-<script type="application/json" id="cms-post-prompt-config">{!! json_encode($postPromptPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
+<script type="application/json" id="cms-post-prompt-config">{!! json_encode($postPromptPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
 
 @once
 @verbatim
@@ -1691,7 +1690,6 @@ function postPromptBuilderModal() {
             }
 
             // Paleta y contraste
-            // Paleta y contraste
             if (this.includeBrandStyle && this.cfg.contrast_rules) {
                 let brandTxt = '=== PALETA Y CONTRASTE DEL SITIO (solo referencia; NO copies <link>, <script> ni <style>) ===\n';
                 if (this.cfg.design_system) brandTxt += this.cfg.design_system + '\n';
@@ -1829,7 +1827,7 @@ ${jsonFields.join(',\n')}
             if (jsonBlockMatch) {
                 try {
                     const obj = JSON.parse(jsonBlockMatch[1].trim());
-                    if (obj && typeof obj === 'object') seo = obj;
+                    if (obj && typeof obj === 'object' && !Array.isArray(obj)) seo = obj;
                 } catch (e) {
                     warnings.push('Se detectó un bloque ```json, pero tiene un error de formato JSON.');
                 }
@@ -1841,7 +1839,7 @@ ${jsonFields.join(',\n')}
                 if (stripped.startsWith('{') && stripped.endsWith('}')) {
                     try {
                         const obj = JSON.parse(stripped);
-                        if (obj && typeof obj === 'object') seo = obj;
+                        if (obj && typeof obj === 'object' && !Array.isArray(obj)) seo = obj;
                     } catch (e) {}
                 } else if (/<(h2|h3|p|div|section|ul|ol|table|figure|blockquote)\b/i.test(stripped)) {
                     html = stripped;
@@ -1870,9 +1868,8 @@ ${jsonFields.join(',\n')}
 
             // Validaciones sobre el HTML detectado
             if (html) {
-                const lc = html.toLowerCase();
                 if (/<h1\b/i.test(html)) warnings.push('Incluye una etiqueta <h1>; en el blog el título ya se renderiza como H1.');
-                if (lc.includes('<!doctype') || lc.includes('<html') || lc.includes('<head') || lc.includes('<body')) {
+                if (/<!doctype\b|<html\b|<head\b|<body\b/i.test(html)) {
                     warnings.push('Contiene etiquetas de documento completo (<html>/<head>/<body>). Pega solo el cuerpo editorial.');
                 }
                 if (/@(if|foreach|php|include|extends)\b/.test(html) || /\{\{[\s\S]*?\}\}/.test(html)) {
@@ -1923,7 +1920,7 @@ ${jsonFields.join(',\n')}
                     if (cleanSlug) this.setField('input[name="slug"]', cleanSlug);
                 }
 
-                // Notificar al panel SEO de Blog (Archivo 3) y además llenar los inputs si ya existen
+                // Notificar al panel SEO de Blog y propagar metadatos
                 window.dispatchEvent(new CustomEvent('blog-seo-applied', {
                     detail: {
                         meta_title:       s.meta_title || '',
