@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\AiUsageLog;
 use App\Models\AiWalletTransaction;
+use App\Models\Setting;
 use App\Models\Tenant;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class AiWalletService
@@ -45,9 +48,6 @@ class AiWalletService
         ];
     }
 
-    /**
-     * Verifica si el tenant tiene saldo utilizable (> $0.0000 MXN) o modo ilimitado.
-     */
     /**
      * Verifica si el tenant tiene saldo suficiente (>= $minRequiredMxn) o modo ilimitado.
      */
@@ -104,8 +104,8 @@ class AiWalletService
             $fromTopup     = min($topup, $remaining);
             $actualDebited = round($fromIncluded + $fromTopup, 4);
 
-            $newIncluded = round(max(0, $included - $fromIncluded), 4);
-            $newTopup    = round(max(0, $topup - $fromTopup), 4);
+            $newIncluded  = round(max(0, $included - $fromIncluded), 4);
+            $newTopup     = round(max(0, $topup - $fromTopup), 4);
             $balanceAfter = round($newIncluded + $newTopup, 4);
 
             $locked->update([
@@ -120,6 +120,8 @@ class AiWalletService
             $bucket = ($fromIncluded > 0 && $fromTopup > 0)
                 ? 'mixed'
                 : ($fromTopup > 0 ? 'topup' : 'included');
+
+            DB::afterCommit(fn () => self::forgetStatusCache($locked->id));
 
             return AiWalletTransaction::withoutGlobalScope('tenant')->create([
                 'tenant_id'         => $locked->id,
@@ -150,8 +152,8 @@ class AiWalletService
                 return null;
             }
 
-            $grant = round(max(0, $amountMxn), 4);
-            $newIncluded = $grant;
+            $grant        = round(max(0, $amountMxn), 4);
+            $newIncluded  = $grant;
             $balanceAfter = round($newIncluded + (float) $locked->ai_topup_balance_mxn, 4);
 
             $locked->update([
@@ -161,6 +163,8 @@ class AiWalletService
             ]);
 
             $tenant->refresh();
+
+            DB::afterCommit(fn () => self::forgetStatusCache($locked->id));
 
             return AiWalletTransaction::withoutGlobalScope('tenant')->create([
                 'tenant_id'         => $locked->id,
@@ -195,7 +199,7 @@ class AiWalletService
                 return null;
             }
 
-            $grant = round(max(0, $amountMxn), 4);
+            $grant        = round(max(0, $amountMxn), 4);
             $balanceAfter = round($grant + (float) $locked->ai_topup_balance_mxn, 4);
 
             $locked->update([
@@ -204,6 +208,8 @@ class AiWalletService
             ]);
 
             $tenant->refresh();
+
+            DB::afterCommit(fn () => self::forgetStatusCache($locked->id));
 
             return AiWalletTransaction::withoutGlobalScope('tenant')->create([
                 'tenant_id'         => $locked->id,
@@ -239,8 +245,8 @@ class AiWalletService
                 return null;
             }
 
-            $credit = round(max(0, $creditMxn), 4);
-            $newTopup = round((float) $locked->ai_topup_balance_mxn + $credit, 4);
+            $credit       = round(max(0, $creditMxn), 4);
+            $newTopup     = round((float) $locked->ai_topup_balance_mxn + $credit, 4);
             $balanceAfter = round((float) $locked->ai_included_balance_mxn + $newTopup, 4);
 
             $locked->update([
@@ -248,6 +254,8 @@ class AiWalletService
             ]);
 
             $tenant->refresh();
+
+            DB::afterCommit(fn () => self::forgetStatusCache($locked->id));
 
             return AiWalletTransaction::withoutGlobalScope('tenant')->create([
                 'tenant_id'         => $locked->id,
@@ -284,5 +292,150 @@ class AiWalletService
             str_contains($m, 'image')   => 'images',
             default                     => 'general',
         };
+    }
+
+    public static function statusCacheKey(int $tenantId): string
+    {
+        return "ai_status_bar_tenant_{$tenantId}";
+    }
+
+    public static function forgetStatusCache(int $tenantId): void
+    {
+        Cache::forget(self::statusCacheKey($tenantId));
+    }
+
+    /**
+     * Resumen compacto del mes/ciclo actual para la barra de estado de IA en layouts/app.
+     */
+    public static function getStatusBarSummary(?Tenant $tenant = null): ?array
+    {
+        if (!$tenant) {
+            return null;
+        }
+
+        return Cache::remember(self::statusCacheKey($tenant->id), 60, function () use ($tenant) {
+            $fresh = Tenant::whereKey($tenant->id)
+                ->select([
+                    'id',
+                    'ai_included_balance_mxn',
+                    'ai_topup_balance_mxn',
+                    'ai_unlimited',
+                    'ai_allow_byok',
+                    'ai_cycle_renews_at',
+                    'subscription_status',
+                ])
+                ->first();
+
+            if (!$fresh) {
+                return null;
+            }
+
+            $aiEnabledRaw = Setting::withoutGlobalScope('tenant')
+                ->where('tenant_id', $fresh->id)
+                ->where('key', 'ai_enabled')
+                ->value('value');
+            $aiEnabled = $aiEnabledRaw === null || $aiEnabledRaw === '' || $aiEnabledRaw === '1';
+
+            $ownKey = trim((string) Setting::withoutGlobalScope('tenant')
+                ->where('tenant_id', $fresh->id)
+                ->where('key', 'gemini_api_key')
+                ->value('value'));
+            $usingByok = (bool) ($fresh->ai_allow_byok ?? true) && $ownKey !== '';
+
+            // 1. Modo llave propia (BYOK) o cuenta ilimitada: muestra gasto del mes calendario
+            if ($usingByok || $fresh->ai_unlimited) {
+                $spentMonth = (float) AiUsageLog::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $fresh->id)
+                    ->where('key_source', $usingByok ? 'byok' : 'platform')
+                    ->where('created_at', '>=', now()->startOfMonth())
+                    ->sum('cost_mxn');
+
+                return [
+                    'mode'             => $usingByok ? 'byok' : 'unlimited',
+                    'ai_enabled'       => $aiEnabled,
+                    'active_bucket'    => $usingByok ? 'byok' : 'unlimited',
+                    'spent_month_mxn'  => round($spentMonth, 2),
+                    'included_balance' => 0.0,
+                    'included_limit'   => 0.0,
+                    'included_spent'   => 0.0,
+                    'included_pct'     => 0.0,
+                    'topup_balance'    => round((float) ($fresh->ai_topup_balance_mxn ?? 0), 2),
+                    'topup_spent'      => 0.0,
+                    'total_balance'    => 0.0,
+                    'is_low'           => false,
+                    'renews_at'        => null,
+                ];
+            }
+
+            // 2. Modo plataforma (dos cubetas: mensual incluido + bolsas extra)
+            $rawIncluded = (float) ($fresh->ai_included_balance_mxn ?? 0);
+            $rawTopup    = (float) ($fresh->ai_topup_balance_mxn ?? 0);
+            $rawTotal    = $rawIncluded + $rawTopup;
+
+            // Tomar el último abono de prueba ($10) o mensual ($50) como inicio real del ciclo
+            $lastGrant = AiWalletTransaction::withoutGlobalScope('tenant')
+                ->where('tenant_id', $fresh->id)
+                ->whereIn('type', [
+                    AiWalletTransaction::TYPE_TRIAL_GRANT,
+                    AiWalletTransaction::TYPE_MONTHLY_GRANT,
+                ])
+                ->latest('id')
+                ->first(['amount_mxn', 'created_at']);
+
+            $cycleStart = $lastGrant?->created_at ?? now()->startOfMonth();
+
+            $totalDebitedCycle = (float) AiWalletTransaction::withoutGlobalScope('tenant')
+                ->where('tenant_id', $fresh->id)
+                ->where('type', AiWalletTransaction::TYPE_USAGE_DEBIT)
+                ->where('created_at', '>=', $cycleStart)
+                ->selectRaw('COALESCE(SUM(ABS(amount_mxn)), 0) as total')
+                ->value('total');
+
+            if ($lastGrant) {
+                $includedLimit = max((float) $lastGrant->amount_mxn, $rawIncluded);
+                $includedSpent = min($totalDebitedCycle, max(0, $includedLimit - $rawIncluded));
+                $topupSpent    = max(0, $totalDebitedCycle - $includedSpent);
+            } else {
+                // Respaldo si el tenant recibió saldo manual/tinker sin asiento de abono mensual
+                $topupOnly = (float) AiWalletTransaction::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $fresh->id)
+                    ->where('type', AiWalletTransaction::TYPE_USAGE_DEBIT)
+                    ->where('bucket', 'topup')
+                    ->where('created_at', '>=', $cycleStart)
+                    ->selectRaw('COALESCE(SUM(ABS(amount_mxn)), 0) as total')
+                    ->value('total');
+
+                $topupSpent    = $topupOnly;
+                $includedSpent = max(0, $totalDebitedCycle - $topupSpent);
+                $defaultBase   = $fresh->subscription_status === 'trialing' ? 10.00 : 50.00;
+                $includedLimit = max($defaultBase, $rawIncluded + $includedSpent);
+            }
+
+            $activeBucket = match (true) {
+                $rawTotal <= 0.0001   => 'empty',
+                $rawIncluded > 0.0001 => 'included',
+                default               => 'topup',
+            };
+
+            $includedPct = $includedLimit > 0
+                ? min(100, round(($includedSpent / $includedLimit) * 100, 1))
+                : 0;
+
+            return [
+                'mode'             => 'platform',
+                'ai_enabled'       => $aiEnabled,
+                'active_bucket'    => $activeBucket,
+                'spent_month_mxn'  => round($totalDebitedCycle, 2),
+                'included_balance' => round($rawIncluded, 2),
+                'included_limit'   => round($includedLimit, 2),
+                'included_spent'   => round($includedSpent, 2),
+                'included_pct'     => $includedPct,
+                'topup_balance'    => round($rawTopup, 2),
+                'topup_spent'      => round($topupSpent, 2),
+                'total_balance'    => round($rawTotal, 2),
+                'is_low'           => $rawTotal > 0.0001 && $rawTotal <= 10.00,
+                'renews_at'        => $fresh->ai_cycle_renews_at?->format('d/m'),
+            ];
+        });
     }
 }

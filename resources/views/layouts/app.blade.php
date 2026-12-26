@@ -207,6 +207,7 @@
                     
                 </nav>
 
+
                 <!-- PIE DE BARRA LATERAL: PERFIL Y CERRAR SESIÓN -->
                 <div class="p-4 border-t border-gray-100 space-y-2 shrink-0">
                     @if($authUser)
@@ -229,6 +230,7 @@
 
             <!-- ÁREA DE CONTENIDO PRINCIPAL -->
             <div class="flex-1 ml-64 flex flex-col min-h-screen">
+            @include('admin.partials.ai-status-bar')
                 @isset($header)
                     <header class="bg-white shadow-sm border-b border-gray-100">
                         <div class="max-w-7xl mx-auto py-5 px-4 sm:px-6 lg:px-8">
