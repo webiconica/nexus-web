@@ -55,12 +55,15 @@ return new class extends Migration
             });
 
             // 1. Proteger Tenant #1 como cuenta interna
-            DB::table('tenants')->where('id', 1)->update([
+            $tenant1Update = [
                 'plan_code'           => 'internal',
                 'billing_mode'        => 'internal',
                 'subscription_status' => 'internal',
-                'ai_unlimited'        => true,
-            ]);
+            ];
+            if (Schema::hasColumn('tenants', 'ai_unlimited')) {
+                $tenant1Update['ai_unlimited'] = true;
+            }
+            DB::table('tenants')->where('id', 1)->update($tenant1Update);
 
             // 2. Migrar tenants existentes sin perder su modalidad actual
             $existingTenants = DB::table('tenants')->where('id', '!=', 1)->get([
@@ -97,7 +100,8 @@ return new class extends Migration
                 $table->timestamp('period_starts_at')->nullable();
                 $table->timestamp('period_ends_at')->nullable();
                 $table->text('notes')->nullable();
-                $table->timestamp('paid_at');
+                // Evita SQLSTATE 1067 en modos estrictos de MySQL/MariaDB
+                $table->timestamp('paid_at')->useCurrent();
                 $table->timestamps();
 
                 $table->index(['tenant_id', 'paid_at']);
