@@ -1,92 +1,69 @@
 <?php
 
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\LeadController;
-use App\Http\Controllers\PageController;
-use App\Models\Lead;
-use App\Models\Page;
-use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
-
-use App\Http\Controllers\Admin\PostController as AdminPostController;
-use App\Http\Controllers\Admin\PostCategoryController;
-use App\Http\Controllers\Admin\SettingController;
-use App\Http\Controllers\Admin\MenuController as AdminMenuController;
-use App\Http\Controllers\Admin\MediaController;
-use App\Http\Controllers\BlogController;
-use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\Admin\AiContentController;
-use App\Http\Controllers\ChatbotController;
-
-use App\Http\Controllers\Api\WebhookLeadController;
-use App\Http\Controllers\Api\WidgetController;
-use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
-
-use App\Http\Controllers\Admin\CrmController;
-use App\Http\Controllers\Admin\IntegrationSettingsController;
-
-use App\Http\Controllers\Api\WhatsAppWebhookController;
-
-use App\Http\Controllers\Admin\TenantController;
-
-use App\Http\Controllers\Api\GoogleAdsFeedController;
-
-use App\Http\Controllers\RobotsController;
-
-use App\Http\Controllers\Admin\TenantSwitchController;
-
-use App\Http\Controllers\Admin\ClientSiteController;
-
 use App\Http\Controllers\Admin\AiWalletController;
-
 use App\Http\Controllers\Admin\BillingController;
-use App\Http\Controllers\Api\StripeWebhookController;
-
+use App\Http\Controllers\Admin\ClientSiteController;
+use App\Http\Controllers\Admin\CrmController;
+use App\Http\Controllers\Admin\HelpChatController;
+use App\Http\Controllers\Admin\IntegrationSettingsController;
+use App\Http\Controllers\Admin\MediaController;
+use App\Http\Controllers\Admin\MenuController as AdminMenuController;
+use App\Http\Controllers\Admin\PostCategoryController;
+use App\Http\Controllers\Admin\PostController as AdminPostController;
 use App\Http\Controllers\Admin\ProductAiController;
-use App\Http\Controllers\CatalogController;
-
 use App\Http\Controllers\Admin\ProductCategoryController;
 use App\Http\Controllers\Admin\ProductController;
-
+use App\Http\Controllers\Admin\SettingController;
+use App\Http\Controllers\Admin\TenantController;
+use App\Http\Controllers\Admin\TenantSwitchController;
+use App\Http\Controllers\Api\GoogleAdsFeedController;
+use App\Http\Controllers\Api\StripeWebhookController;
+use App\Http\Controllers\Api\WebhookLeadController;
+use App\Http\Controllers\Api\WhatsAppWebhookController;
+use App\Http\Controllers\Api\WidgetController;
+use App\Http\Controllers\BlogController;
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LeadController;
+use App\Http\Controllers\PageController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RobotsController;
+use App\Http\Controllers\SitemapController;
+use App\Http\Middleware\EnsureTenantPlanFeature;
+use App\Models\Lead;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
-use App\Http\Controllers\Admin\HelpChatController;
-
-// RUTA PÚBLICA PRINCIPAL
 // RUTA PÚBLICA PRINCIPAL
 Route::get('/', [HomeController::class, 'index'])->name('home');
-/*
-Route::get('/', function () {
-    $page = Schema::hasTable('pages')
-        ? Page::where('slug', 'inicio')->first()
-        : null;
 
-    return view('welcome', compact('page'));
-})->name('home');
-*/
-
-// Webhook oficial de Stripe (POST /api/webhooks/stripe — sin CSRF)
+// WEBHOOKS EXTERNOS (SIN CSRF)
 Route::post('/api/webhooks/stripe', [StripeWebhookController::class, 'handle'])
     ->withoutMiddleware([VerifyCsrfToken::class])
     ->name('api.webhooks.stripe');
-
-// CAPTURA UNIVERSAL DE LEADS PARA FORMULARIOS / SIMULADOR
-Route::post('/api/capturar-lead', [LeadController::class, 'store']);
 
 Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])
     ->name('api.webhooks.whatsapp.verify');
 
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])
+    ->withoutMiddleware([VerifyCsrfToken::class])
     ->name('api.webhooks.whatsapp.handle');
 
-// SITEMAP DINÁMICO
+// CAPTURA UNIVERSAL DE LEADS PARA FORMULARIOS / SIMULADOR
+Route::post('/api/capturar-lead', [LeadController::class, 'store']);
+
+// SEO DINÁMICO (ROBOTS Y SITEMAP)
+Route::get('/robots.txt', [RobotsController::class, 'index'])->name('robots');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 
 // BLOG PÚBLICO
 Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/{slug}', [BlogController::class, 'show'])->name('blog.show');
 
-// Catálogo público (dominio propio)
+// CATÁLOGO PÚBLICO (DOMINIO PROPIO)
 Route::get('/catalogo', [CatalogController::class, 'index'])->name('catalog.index');
 Route::get('/catalogo/categoria/{slug}', [CatalogController::class, 'category'])->name('catalog.category');
 Route::get('/catalogo/{slug}', [CatalogController::class, 'show'])->name('catalog.show');
@@ -99,10 +76,10 @@ Route::post('/chatbot/message', [ChatbotController::class, 'sendMessage'])
     ->middleware('throttle:15,1')
     ->name('chatbot.message');
 
-// Script embebible para sitios externos
+// SCRIPT EMBEBIBLE PARA SITIOS EXTERNOS
 Route::get('/widget.js', [WidgetController::class, 'script'])->name('widget.script');
 
-// Endpoints API públicos para Webhooks externos y Chatbot Widget
+// ENDPOINTS API PÚBLICOS PARA WEBHOOKS EXTERNOS Y CHATBOT WIDGET
 Route::prefix('api/v1')
     ->withoutMiddleware([VerifyCsrfToken::class])
     ->group(function () {
@@ -120,6 +97,12 @@ Route::prefix('api/v1')
 
 // DASHBOARD (Solo Super Admin y Admin de Tenant)
 Route::get('/dashboard', function () {
+    $tenant = \App\Services\TenantContext::current();
+    if (!$tenant) {
+        return redirect()->route('admin.sites.index')
+            ->with('success', '¡Correo verificado! Crea tu primer sitio de prueba para comenzar.');
+    }
+
     $leads = Lead::latest()->take(50)->get();
     return view('dashboard', compact('leads'));
 })->middleware(['auth', 'verified', 'role:Super Admin|Admin'])->name('dashboard');
@@ -132,7 +115,7 @@ Route::middleware('auth')->group(function () {
 });
 
 // RUTAS DEL PANEL DE ADMINISTRACIÓN (Super Admin y Admin de Tenant)
-Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'verified', 'role:Super Admin|Admin'])->prefix('admin')->name('admin.')->group(function () {
 
     // Páginas
     Route::get('/paginas', [PageController::class, 'index'])->name('pages.index');
@@ -149,28 +132,34 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::delete('/menu/{menuItem}', [AdminMenuController::class, 'destroy'])->name('menu.destroy');
     Route::post('/menu/reorder', [AdminMenuController::class, 'reorder'])->name('menu.reorder');
 
-    // Blog: Categorías y Entradas (categorias siempre antes de posts)
-    Route::resource('posts/categorias', PostCategoryController::class)
-        ->parameters(['categorias' => 'postCategory'])
-        ->names('post-categories')
-        ->except(['create', 'show', 'edit']);
+    // Blog: Categorías y Entradas (requiere Plan Comercial $999 o Plan IA)
+    Route::middleware([EnsureTenantPlanFeature::class . ':blog'])->group(function () {
+        // Categorías siempre antes de posts
+        Route::resource('posts/categorias', PostCategoryController::class)
+            ->parameters(['categorias' => 'postCategory'])
+            ->names('post-categories')
+            ->except(['create', 'show', 'edit']);
 
-    Route::resource('posts', AdminPostController::class)
-        ->except(['show']);
+        Route::resource('posts', AdminPostController::class)
+            ->except(['show']);
+    });
 
-    // Extractor IA para Productos / Fichas técnicas (antes de productos/{product})
-    Route::post('/productos/ia/extraer', [ProductAiController::class, 'extract'])->name('products.ai.extract');
+    // Catálogo: Extractor IA, Categorías y Productos (requiere Plan Comercial $999 o Plan IA)
+    Route::middleware([EnsureTenantPlanFeature::class . ':catalog'])->group(function () {
+        // Extractor IA y categorías siempre antes de productos/{product}
+        Route::post('/productos/ia/extraer', [ProductAiController::class, 'extract'])
+            ->name('products.ai.extract');
 
-    // Catálogo: Categorías y Productos (categorias antes de productos)
-    Route::resource('productos/categorias', ProductCategoryController::class)
-        ->parameters(['categorias' => 'category'])
-        ->names('product-categories')
-        ->except(['create', 'show', 'edit']);
+        Route::resource('productos/categorias', ProductCategoryController::class)
+            ->parameters(['categorias' => 'category'])
+            ->names('product-categories')
+            ->except(['create', 'show', 'edit']);
 
-    Route::resource('productos', ProductController::class)
-        ->parameters(['productos' => 'product'])
-        ->names('products')
-        ->except(['show']);
+        Route::resource('productos', ProductController::class)
+            ->parameters(['productos' => 'product'])
+            ->names('products')
+            ->except(['show']);
+    });
 
     // Configuración Global
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
@@ -192,7 +181,6 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::post('/settings/generate-theme', [SettingController::class, 'generateTheme'])->name('settings.generate-theme');
     Route::post('/settings/generate-description', [SettingController::class, 'generateDescription'])
         ->name('settings.generate-description');
-
     Route::get('/settings/google-fonts', [SettingController::class, 'googleFonts'])->name('settings.google-fonts');
 
     // Módulo Protagonista: CRM Omnicanal & Embudo
@@ -214,10 +202,14 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::middleware(['role:Super Admin'])->group(function () {
         Route::get('/clientes', [TenantController::class, 'index'])->name('tenants.index');
         Route::post('/clientes', [TenantController::class, 'store'])->name('tenants.store');
+        Route::post('/clientes/billing-settings', [TenantController::class, 'updateBillingSettings'])->name('tenants.billing-settings');
         Route::put('/clientes/{tenant}', [TenantController::class, 'update'])->name('tenants.update');
         Route::patch('/clientes/{tenant}/toggle', [TenantController::class, 'toggleStatus'])->name('tenants.toggle');
+        Route::patch('/clientes/{tenant}/billing-config', [TenantController::class, 'updateTenantBilling'])->name('tenants.billing-config');
+        Route::post('/clientes/{tenant}/manual-payment', [TenantController::class, 'recordManualPayment'])->name('tenants.manual-payment');
         Route::post('/clientes/{tenant}/recargar-ia', [TenantController::class, 'topupAiCredit'])->name('tenants.ai-topup');
         Route::post('/clientes/{tenant}/reiniciar-ia', [TenantController::class, 'resetAiUsage'])->name('tenants.ai-reset');
+        Route::post('/clientes/{tenant}/ceder', [TenantController::class, 'handover'])->name('tenants.handover');
     });
 
     // Cambio rápido de sitio activo (disponible para Super Admin y Admin con múltiples sitios)
@@ -228,21 +220,24 @@ Route::middleware(['auth', 'role:Super Admin|Admin'])->prefix('admin')->name('ad
     Route::get('/mis-sitios', [ClientSiteController::class, 'index'])->name('sites.index');
     Route::post('/mis-sitios', [ClientSiteController::class, 'store'])->name('sites.store');
 
-    // Billetera de IA & Facturación Stripe
+    Route::post('/mis-sitios/{tenant}/conectar-dominio', [ClientSiteController::class, 'connectDomain'])
+        ->name('sites.connect-domain');
+    Route::post('/mis-sitios/{tenant}/activar-ssl', [ClientSiteController::class, 'issueSsl'])
+        ->name('sites.issue-ssl');
+
+    // Billetera de IA & Facturación (Stripe + Manual SPEI)
     Route::get('/ia-saldo', [AiWalletController::class, 'index'])->name('ai-wallet.index');
     Route::post('/ia-saldo/comprar/{pack}', [AiWalletController::class, 'checkout'])->name('ai-wallet.checkout');
 
     Route::get('/facturacion', [BillingController::class, 'index'])->name('billing.index');
     Route::post('/facturacion/suscribir/{plan}', [BillingController::class, 'subscribe'])->name('billing.subscribe');
+    Route::post('/facturacion/manual/{plan}', [BillingController::class, 'requestManual'])->name('billing.manual-request');
     Route::post('/facturacion/portal', [BillingController::class, 'portal'])->name('billing.portal');
 
-    Route::post('/clientes/{tenant}/ceder', [TenantController::class, 'handover'])
-            ->name('tenants.handover');
-
-            // Asistente IA de Ayuda del Panel (sin consumo de saldo del tenant)
+    // Asistente IA de Ayuda del Panel (sin consumo de saldo del tenant)
     Route::post('/ayuda-chat', [HelpChatController::class, 'sendMessage'])
-    ->middleware('throttle:20,1')
-    ->name('help-chat.send');
+        ->middleware('throttle:20,1')
+        ->name('help-chat.send');
 
     // Manual de Uso del CMS
     Route::get('/manual', function () {
@@ -257,25 +252,14 @@ Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])
 
 // VISTA PREVIA PÚBLICA POR TENANT (Ideal para local 127.0.0.1 y clientes sin dominio propio aún)
 Route::prefix('s/{tenantSlug}')->name('tenant.preview.')->group(function () {
-
-    Route::get('/', function (\Illuminate\Http\Request $request, string $tenantSlug) {
+    Route::get('/', function (Request $request, string $tenantSlug) {
         return app(HomeController::class)->index($request);
     })->name('home');
-
-    /*
-    Route::get('/', function (string $tenantSlug) {
-        $page = Schema::hasTable('pages')
-            ? Page::where('slug', 'inicio')->first()
-            : null;
-
-        return view('welcome', compact('page'));
-    })->name('home');
-    */
 
     Route::get('/robots.txt', [RobotsController::class, 'index'])->name('robots');
     Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 
-    Route::get('/blog', function (\Illuminate\Http\Request $request, string $tenantSlug) {
+    Route::get('/blog', function (Request $request, string $tenantSlug) {
         return app(BlogController::class)->index($request);
     })->name('blog.index');
 
@@ -284,15 +268,15 @@ Route::prefix('s/{tenantSlug}')->name('tenant.preview.')->group(function () {
     })->name('blog.show');
 
     // Catálogo en vista previa (/s/{tenantSlug}/catalogo)
-    Route::get('/catalogo', function (\Illuminate\Http\Request $request, string $tenantSlug) {
+    Route::get('/catalogo', function (Request $request, string $tenantSlug) {
         return app(CatalogController::class)->index($request);
     })->name('catalog.index');
 
-    Route::get('/catalogo/categoria/{slug}', function (\Illuminate\Http\Request $request, string $tenantSlug, string $slug) {
+    Route::get('/catalogo/categoria/{slug}', function (Request $request, string $tenantSlug, string $slug) {
         return app(CatalogController::class)->category($request, $slug);
     })->name('catalog.category');
 
-    Route::get('/catalogo/{slug}', function (\Illuminate\Http\Request $request, string $tenantSlug, string $slug) {
+    Route::get('/catalogo/{slug}', function (Request $request, string $tenantSlug, string $slug) {
         return app(CatalogController::class)->show($request, $slug);
     })->name('catalog.show');
 

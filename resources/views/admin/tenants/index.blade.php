@@ -1,5 +1,10 @@
+@php
+    $plans           = $plans ?? \App\Services\BillingConfigService::plans();
+    $billingSettings = $billingSettings ?? \App\Services\BillingConfigService::settings();
+@endphp
+
 <x-app-layout>
-    <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6"
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6"
          x-data="{
             handoverOpen: false,
             handoverTenantId: null,
@@ -19,11 +24,15 @@
             }
          }">
 
+        <!-- Encabezado -->
         <div>
             <h1 class="text-2xl font-black text-slate-900">Clientes & Cuentas Multi-Tenant</h1>
-            <p class="text-sm text-slate-500 mt-1">Crea cuentas aisladas con su propia API Key, dominio personalizado, saldo de IA incluido, permiso BYOK y modo Solo Chat + CRM.</p>
+            <p class="text-sm text-slate-500 mt-1">
+                Administra planes, modalidades de cobro (Stripe / Manual), cuentas aisladas con su API Key, dominio personalizado, saldo de IA, permiso BYOK y modo Solo Chat + CRM.
+            </p>
         </div>
 
+        <!-- Alertas -->
         @if(session('success'))
             <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium">
                 {{ session('success') }}
@@ -44,12 +53,87 @@
             </div>
         @endif
 
+        <!-- Control Global y por Plan de Modalidades de Cobro -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <form method="POST" action="{{ route('admin.tenants.billing-settings') }}" class="space-y-4">
+                @csrf
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-black text-slate-900">Control de Modalidades de Cobro</h2>
+                        <p class="text-xs text-slate-500">
+                            Activa o desactiva Stripe y Cobro Manual de forma global o individual por plan. Los planes sin IA ($649 y $999) operan únicamente en ciclo anual.
+                        </p>
+                    </div>
+                    <button type="submit"
+                            class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition shrink-0">
+                        Guardar interruptores
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap gap-6 pt-3 border-t border-slate-100 text-xs font-bold text-slate-700">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox"
+                               name="stripe_enabled"
+                               value="1"
+                               @checked($billingSettings['stripe_enabled'] ?? true)
+                               class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        Cobro Automático con Stripe (Global)
+                    </label>
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox"
+                               name="manual_enabled"
+                               value="1"
+                               @checked($billingSettings['manual_enabled'] ?? true)
+                               class="rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                        Cobro Manual / SPEI (Global)
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                    @foreach($plans as $code => $plan)
+                        @php
+                            $pm = $billingSettings['plans'][$code] ?? ['stripe' => true, 'manual' => true];
+                        @endphp
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-black text-slate-900">{{ $plan['name'] }}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ !empty($plan['includes_ai']) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700' }}">
+                                    {{ !empty($plan['includes_ai']) ? 'Con IA' : 'Sin IA' }}
+                                </span>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                ${{ number_format($plan['price_mxn'], 0) }} MXN / {{ $plan['billing_cycle'] === 'annual' ? 'año' : 'mes' }}
+                            </div>
+                            <div class="flex items-center gap-4 pt-1 text-[11px] font-semibold text-slate-700">
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox"
+                                           name="plan_methods[{{ $code }}][stripe]"
+                                           value="1"
+                                           @checked(!empty($pm['stripe']))
+                                           class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                    Stripe
+                                </label>
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox"
+                                           name="plan_methods[{{ $code }}][manual]"
+                                           value="1"
+                                           @checked(!empty($pm['manual']))
+                                           class="rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                                    Manual
+                                </label>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </form>
+        </div>
+
         <!-- Alta de Nuevo Cliente -->
         <form method="POST" action="{{ route('admin.tenants.store') }}" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             @csrf
             <h2 class="text-base font-bold text-slate-900">Dar de Alta Nuevo Cliente</h2>
 
-            <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del Negocio *</label>
                     <input type="text" name="name" value="{{ old('name') }}" required placeholder="Ej. Clínica Bella" class="w-full rounded-xl border-slate-300 text-sm">
@@ -60,10 +144,19 @@
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Plan Contratado *</label>
-                    <select name="plan" class="w-full rounded-xl border-slate-300 text-sm font-bold">
-                        <option value="emprendedor" {{ old('plan') === 'emprendedor' ? 'selected' : '' }}>Emprendedor ($499/mes · 350 chats)</option>
-                        <option value="negocio" {{ old('plan', 'negocio') === 'negocio' ? 'selected' : '' }}>Negocio ($990/mes · 1,000 chats)</option>
-                        <option value="pro" {{ old('plan') === 'pro' ? 'selected' : '' }}>Pro Omnicanal ($1,790/mes · 2,500 chats)</option>
+                    <select name="plan_code" required class="w-full rounded-xl border-slate-300 text-sm font-bold">
+                        @foreach($plans as $code => $plan)
+                            <option value="{{ $code }}" @selected(old('plan_code', 'presencia_anual') === $code)>
+                                {{ $plan['name'] }} (${{ number_format($plan['price_mxn'], 0) }}/{{ $plan['billing_cycle'] === 'annual' ? 'año' : 'mes' }})
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Modalidad de Cobro *</label>
+                    <select name="billing_mode" required class="w-full rounded-xl border-slate-300 text-sm font-bold">
+                        <option value="manual" @selected(old('billing_mode', 'manual') === 'manual')>Manual (Activar ahora)</option>
+                        <option value="stripe" @selected(old('billing_mode') === 'stripe')>Stripe (Pendiente pago)</option>
                     </select>
                 </div>
                 <div>
@@ -72,7 +165,7 @@
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Saldo IA Inicial (MXN)</label>
-                    <input type="number" step="0.01" min="0" name="ai_credit_limit_mxn" value="{{ old('ai_credit_limit_mxn', '20.00') }}" placeholder="Vacío = Ilimitado" class="w-full rounded-xl border-slate-300 text-sm">
+                    <input type="number" step="0.01" min="0" name="ai_credit_limit_mxn" value="{{ old('ai_credit_limit_mxn', '0.00') }}" placeholder="Vacío = Ilimitado" class="w-full rounded-xl border-slate-300 text-sm">
                     <span class="text-[10px] text-slate-400">Vacío = Ilimitado · 0 = Sin bolsa</span>
                 </div>
             </div>
@@ -121,13 +214,14 @@
                         <tr>
                             <th class="px-4 py-3 text-left">ID / Negocio</th>
                             <th class="px-4 py-3 text-left">Dominio / Vista Previa</th>
-                            <th class="px-4 py-3 text-left">Plan & Modo</th>
+                            <th class="px-4 py-3 text-left">Plan & Cobro</th>
                             <th class="px-4 py-3 text-left">Saldo IA / BYOK</th>
                             <th class="px-4 py-3 text-left">API Key</th>
                             <th class="px-4 py-3 text-center">Estado</th>
                             <th class="px-4 py-3 text-right">Acciones</th>
                         </tr>
                     </thead>
+
                     @foreach($tenants as $t)
                         @php
                             $siteUrl = !empty($t->custom_domain)
@@ -137,17 +231,20 @@
                             $usageRow      = $platformUsageByTenant[$t->id] ?? null;
                             $spentMxn      = (float) ($usageRow->spent_mxn ?? 0);
                             $totalTokens   = (int) ($usageRow->total_tokens ?? 0);
-                            $isUnlimited   = $t->ai_credit_limit_mxn === null;
-                            $limitMxn      = $isUnlimited ? null : (float) $t->ai_credit_limit_mxn;
+                            $isUnlimited   = (bool) $t->ai_unlimited;
+                            $walletTotal   = method_exists($t, 'aiTotalBalanceMxn') ? (float) $t->aiTotalBalanceMxn() : 0.0;
+                            $limitMxn      = $isUnlimited ? null : (float) ($t->ai_credit_limit_mxn ?? 0);
                             $remainingMxn  = $isUnlimited ? null : max(0, $limitMxn - $spentMxn);
                             $percentUsed   = (!$isUnlimited && $limitMxn > 0) ? min(100, round(($spentMxn / $limitMxn) * 100, 1)) : ($isUnlimited ? 0 : 100);
-                            $isExhausted   = !$isUnlimited && $remainingMxn <= 0;
+                            $isExhausted   = !$isUnlimited && $walletTotal <= 0 && $remainingMxn <= 0;
                             $hasOwnKey     = isset($tenantsWithOwnKey[$t->id]);
                             $usingByok     = (bool) $t->ai_allow_byok && $hasOwnKey;
                             $siteOwners    = ($ownersByTenant ?? collect())->get($t->id, collect());
+                            $billingMode   = $t->billing_mode ?: ($t->id === 1 ? 'internal' : 'stripe');
+                            $planLabel     = !empty($t->plan_code) ? $t->planName() : ucfirst((string) $t->plan);
                         @endphp
 
-                        <tbody x-data="{ editing: false }" class="divide-y divide-slate-100 border-b border-slate-100">
+                        <tbody x-data="{ editing: false, openPay: false, openBilling: false }" class="divide-y divide-slate-100 border-b border-slate-100">
                             <tr class="hover:bg-slate-50/60 transition">
                                 <td class="px-4 py-3 font-bold text-slate-900">
                                     #{{ $t->id }} — {{ $t->name }}
@@ -176,25 +273,46 @@
                                     @endif
                                 </td>
 
-                                <td class="px-4 py-3">
-                                    <span class="uppercase font-bold text-indigo-700">{{ $t->plan }}</span>
-                                    <span class="text-slate-500">({{ number_format($t->monthly_chat_limit) }}/mes)</span>
-                                    <div class="mt-1">
-                                        @if($t->crm_only_mode)
-                                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">Solo CRM</span>
+                                <td class="px-4 py-3 min-w-[190px]">
+                                    <div class="font-bold text-indigo-700 leading-tight">{{ $planLabel }}</div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5">
+                                        {{ number_format($t->monthly_chat_limit) }} chats/mes
+                                        @if($t->subscription_ends_at)
+                                            · Vence {{ $t->subscription_ends_at->format('d/m/Y') }}
+                                        @elseif($t->subscription_status === 'trialing' && $t->trial_ends_at)
+                                            · Prueba hasta {{ $t->trial_ends_at->format('d/m/Y') }}
+                                        @endif
+                                    </div>
+                                    <div class="mt-1.5 flex flex-wrap items-center gap-1">
+                                        @if($billingMode === 'manual')
+                                            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Manual</span>
+                                        @elseif($billingMode === 'internal')
+                                            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Interna</span>
                                         @else
-                                            <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">Web + CRM</span>
+                                            <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">Stripe</span>
+                                        @endif
+
+                                        @if($t->crm_only_mode)
+                                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">Solo CRM</span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">Web + CRM</span>
+                                        @endif
+
+                                        @if($t->subscription_status === 'past_due')
+                                            <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">Pago vencido</span>
+                                        @elseif($t->subscription_status === 'pending_checkout')
+                                            <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">Pendiente pago</span>
                                         @endif
                                     </div>
                                 </td>
 
-                                <td class="px-4 py-3 min-w-[190px]">
+                                <td class="px-4 py-3 min-w-[200px]">
                                     @if($usingByok)
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
                                             <i class="fa-solid fa-key"></i> Usando llave propia (BYOK)
                                         </span>
                                         <span class="block text-[10px] text-slate-500 mt-1">
-                                            Bolsa plat.: {{ $isUnlimited ? 'Ilimitada' : '$' . number_format($remainingMxn, 2) . ' MXN' }}
+                                            Billetera: {{ $isUnlimited ? 'Ilimitada' : '$' . number_format($walletTotal, 2) . ' MXN' }}
                                         </span>
                                     @elseif($isUnlimited)
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[10px]">
@@ -205,17 +323,21 @@
                                         </span>
                                     @else
                                         <div class="flex items-center justify-between text-[11px] font-bold">
-                                            <span class="{{ $isExhausted ? 'text-rose-600' : 'text-slate-800' }}">
-                                                ${{ number_format($remainingMxn, 2) }} disp.
+                                            <span class="{{ $isExhausted ? 'text-rose-600' : 'text-emerald-700' }}">
+                                                Billetera: ${{ number_format($walletTotal, 2) }}
                                             </span>
-                                            <span class="text-slate-400 font-normal">
-                                                de ${{ number_format($limitMxn, 2) }}
-                                            </span>
+                                            @if($limitMxn > 0)
+                                                <span class="text-slate-400 font-normal">
+                                                    Tope ${{ number_format($limitMxn, 2) }}
+                                                </span>
+                                            @endif
                                         </div>
-                                        <div class="w-full bg-slate-200 rounded-full h-1.5 mt-1 overflow-hidden">
-                                            <div class="h-1.5 rounded-full"
-                                                 style="width: {{ $percentUsed }}%; background-color: {{ ($isExhausted || $percentUsed >= 85) ? '#e11d48' : '#10b981' }};"></div>
-                                        </div>
+                                        @if($limitMxn > 0)
+                                            <div class="w-full bg-slate-200 rounded-full h-1.5 mt-1 overflow-hidden">
+                                                <div class="h-1.5 rounded-full"
+                                                     style="width: {{ $percentUsed }}%; background-color: {{ ($isExhausted || $percentUsed >= 85) ? '#e11d48' : '#10b981' }};"></div>
+                                            </div>
+                                        @endif
                                         <div class="flex items-center justify-between text-[10px] text-slate-500 mt-1">
                                             <span>Gastado: ${{ number_format($spentMxn, 2) }}</span>
                                             @if($t->ai_allow_byok)
@@ -236,18 +358,33 @@
                                 </td>
 
                                 <td class="px-4 py-3 text-right">
-                                    <div class="inline-flex items-center justify-end gap-2">
+                                    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
                                         @if($t->id !== 1)
                                             <button type="button"
+                                                    @click="openPay = !openPay; openBilling = false; editing = false"
+                                                    class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition"
+                                                    title="Registrar pago manual (+1 mes o +1 año)">
+                                                + Pago
+                                            </button>
+
+                                            <button type="button"
+                                                    @click="openBilling = !openBilling; openPay = false; editing = false"
+                                                    class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] transition"
+                                                    title="Cambiar plan, modo de cobro y permisos Stripe/Manual">
+                                                Cobro
+                                            </button>
+
+                                            <button type="button"
                                                     @click="openHandover({{ $t->id }}, @js($t->name))"
-                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold transition"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition"
                                                     title="Ceder este sitio a la cuenta de un cliente">
                                                 <i class="fa-solid fa-share-from-square"></i> Ceder
                                             </button>
                                         @endif
 
-                                        <button type="button" @click="editing = !editing"
-                                                class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold transition">
+                                        <button type="button"
+                                                @click="editing = !editing; openPay = false; openBilling = false"
+                                                class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] transition">
                                             <i class="fa-solid fa-pen-to-square mr-1"></i>
                                             <span x-text="editing ? 'Cerrar' : 'Editar'"></span>
                                         </button>
@@ -256,7 +393,7 @@
                                             <form method="POST" action="{{ route('admin.tenants.toggle', $t) }}">
                                                 @csrf
                                                 @method('PATCH')
-                                                <button type="submit" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 font-semibold text-slate-700 transition">
+                                                <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 font-semibold text-slate-700 text-[11px] transition">
                                                     {{ $t->is_active ? 'Suspender' : 'Activar' }}
                                                 </button>
                                             </form>
@@ -264,6 +401,128 @@
                                     </div>
                                 </td>
                             </tr>
+
+                            @if($t->id !== 1)
+                                <!-- Fila Desplegable: Registrar Pago Manual -->
+                                <tr x-show="openPay" x-transition style="display: none;" class="bg-emerald-50/70">
+                                    <td colspan="7" class="px-6 py-4">
+                                        <form method="POST" action="{{ route('admin.tenants.manual-payment', $t) }}" class="space-y-3">
+                                            @csrf
+                                            <div class="flex items-center justify-between">
+                                                <div>
+                                                    <h3 class="text-xs font-black text-emerald-900 uppercase">
+                                                        Registrar Pago Manual — {{ $t->name }}
+                                                    </h3>
+                                                    <p class="text-[11px] text-emerald-700">
+                                                        Extiende automáticamente +1 mes o +1 año según el plan seleccionado y activa la cuenta.
+                                                    </p>
+                                                </div>
+                                                <button type="button" @click="openPay = false" class="text-emerald-700 hover:text-emerald-900 text-xs font-bold">
+                                                    Cerrar
+                                                </button>
+                                            </div>
+
+                                            <div class="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+                                                <select name="plan_code" class="sm:col-span-2 rounded-xl border-emerald-300 bg-white text-xs font-semibold">
+                                                    @foreach($plans as $code => $plan)
+                                                        <option value="{{ $code }}" @selected($t->plan_code === $code)>
+                                                            {{ $plan['name'] }} (${{ number_format($plan['price_mxn'], 0) }}/{{ $plan['billing_cycle'] === 'annual' ? 'año' : 'mes' }})
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+
+                                                <input type="number"
+                                                       step="0.01"
+                                                       min="0"
+                                                       name="amount_mxn"
+                                                       placeholder="Monto (vacío = precio plan)"
+                                                       class="rounded-xl border-emerald-300 bg-white text-xs">
+
+                                                <select name="payment_method" class="rounded-xl border-emerald-300 bg-white text-xs">
+                                                    <option value="spei">SPEI</option>
+                                                    <option value="transferencia">Transferencia</option>
+                                                    <option value="deposito">Depósito</option>
+                                                    <option value="efectivo">Efectivo</option>
+                                                    <option value="otro">Otro</option>
+                                                </select>
+
+                                                <input type="text"
+                                                       name="reference"
+                                                       placeholder="Folio / Referencia"
+                                                       class="rounded-xl border-emerald-300 bg-white text-xs">
+
+                                                <button type="submit"
+                                                        class="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-3 py-2 shadow-sm transition">
+                                                    Aplicar y Activar
+                                                </button>
+                                            </div>
+                                        </form>
+                                    </td>
+                                </tr>
+
+                                <!-- Fila Desplegable: Plan Comercial y Permisos de Cobro -->
+                                <tr x-show="openBilling" x-transition style="display: none;" class="bg-amber-50/60">
+                                    <td colspan="7" class="px-6 py-4">
+                                        <form method="POST" action="{{ route('admin.tenants.billing-config', $t) }}" class="space-y-3">
+                                            @csrf
+                                            @method('PATCH')
+                                            <div class="flex items-center justify-between">
+                                                <div>
+                                                    <h3 class="text-xs font-black text-amber-900 uppercase">
+                                                        Plan Comercial y Modalidad de Cobro — {{ $t->name }}
+                                                    </h3>
+                                                    <p class="text-[11px] text-amber-800">
+                                                        Define su plan activo, si cobra por Stripe o Manual, y excepciones individuales sobre los interruptores globales.
+                                                    </p>
+                                                </div>
+                                                <button type="button" @click="openBilling = false" class="text-amber-800 hover:text-amber-950 text-xs font-bold">
+                                                    Cerrar
+                                                </button>
+                                            </div>
+
+                                            <div class="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+                                                <select name="plan_code" class="sm:col-span-2 rounded-xl border-amber-300 bg-white text-xs font-semibold">
+                                                    @foreach($plans as $code => $plan)
+                                                        <option value="{{ $code }}" @selected($t->plan_code === $code)>
+                                                            {{ $plan['name'] }} (${{ number_format($plan['price_mxn'], 0) }}/{{ $plan['billing_cycle'] === 'annual' ? 'año' : 'mes' }})
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+
+                                                <select name="billing_mode" class="rounded-xl border-amber-300 bg-white text-xs">
+                                                    <option value="stripe" @selected($t->billing_mode === 'stripe')>Modo: Stripe</option>
+                                                    <option value="manual" @selected($t->billing_mode === 'manual')>Modo: Manual</option>
+                                                </select>
+
+                                                <select name="allow_stripe_billing" class="rounded-xl border-amber-300 bg-white text-xs" title="Permitir Stripe">
+                                                    <option value="inherit" @selected($t->allow_stripe_billing === null)>Stripe: Heredar</option>
+                                                    <option value="1" @selected($t->allow_stripe_billing === true)>Stripe: Forzar ON</option>
+                                                    <option value="0" @selected($t->allow_stripe_billing === false)>Stripe: Forzar OFF</option>
+                                                </select>
+
+                                                <select name="allow_manual_billing" class="rounded-xl border-amber-300 bg-white text-xs" title="Permitir Manual">
+                                                    <option value="inherit" @selected($t->allow_manual_billing === null)>Manual: Heredar</option>
+                                                    <option value="1" @selected($t->allow_manual_billing === true)>Manual: Forzar ON</option>
+                                                    <option value="0" @selected($t->allow_manual_billing === false)>Manual: Forzar OFF</option>
+                                                </select>
+
+                                                <button type="submit"
+                                                        class="rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 py-2 shadow-sm transition">
+                                                    Guardar Cobro
+                                                </button>
+                                            </div>
+
+                                            <div>
+                                                <input type="text"
+                                                       name="manual_billing_notes"
+                                                       value="{{ $t->manual_billing_notes }}"
+                                                       placeholder="Notas internas de facturación / acuerdos con el cliente (opcional)"
+                                                       class="w-full rounded-xl border-amber-200 bg-white text-xs">
+                                            </div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endif
 
                             <!-- Fila Desplegable de Edición y Recarga de Saldo IA -->
                             <tr x-show="editing" x-transition style="display: none;" class="bg-slate-50/90">
@@ -285,11 +544,17 @@
 
                                             <div>
                                                 <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Plan Contratado *</label>
-                                                <select name="plan" class="w-full rounded-xl border-slate-300 text-xs font-bold">
-                                                    <option value="emprendedor" {{ $t->plan === 'emprendedor' ? 'selected' : '' }}>Emprendedor</option>
-                                                    <option value="negocio" {{ $t->plan === 'negocio' ? 'selected' : '' }}>Negocio</option>
-                                                    <option value="pro" {{ $t->plan === 'pro' ? 'selected' : '' }}>Pro Omnicanal</option>
-                                                </select>
+                                                @if($t->id === 1)
+                                                    <input type="text" value="Cuenta Interna" disabled class="w-full rounded-xl border-slate-200 bg-slate-100 text-slate-500 text-xs font-bold">
+                                                @else
+                                                    <select name="plan_code" required class="w-full rounded-xl border-slate-300 text-xs font-bold">
+                                                        @foreach($plans as $code => $plan)
+                                                            <option value="{{ $code }}" @selected($t->plan_code === $code)>
+                                                                {{ $plan['name'] }} (${{ number_format($plan['price_mxn'], 0) }}/{{ $plan['billing_cycle'] === 'annual' ? 'año' : 'mes' }})
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                @endif
                                             </div>
 
                                             <div>

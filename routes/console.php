@@ -13,3 +13,4 @@ Schedule::command('crm:send-followups')->hourly();
 
 Schedule::command('blog:publish-scheduled')->everyFiveMinutes();
 Schedule::command('blog:generate-ai-drafts')->dailyAt('06:00');
+Schedule::command('tenants:check-manual-expirations')->dailyAt('09:00');

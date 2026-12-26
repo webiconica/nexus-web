@@ -14,6 +14,7 @@ class GrantAnnualMonthlyAiCredits extends Command
     public function handle(AiWalletService $wallet): int
     {
         $tenants = Tenant::where('is_active', true)
+            ->where('plan_code', 'ia_anual')
             ->where('billing_cycle', 'annual')
             ->where('subscription_status', 'active')
             ->where('ai_unlimited', false)

@@ -8,10 +8,12 @@ use App\Models\Page;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\AiWalletService;
+use App\Services\BillingConfigService;
+use App\Services\StripeBillingService;
 use App\Services\TenantProvisioner;
 use Carbon\Carbon;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Stripe\Exception\SignatureVerificationException;
@@ -71,7 +73,7 @@ class StripeWebhookController extends Controller
             return;
         }
 
-        // 1. Compra única de Bolsa de IA
+        // 1. Compra única de Bolsa de IA (permitida en todos los planes)
         if (($session->mode ?? '') === 'payment' && ($metadata['type'] ?? '') === 'ai_topup') {
             if (($session->payment_status ?? '') !== 'paid') {
                 return;
@@ -100,21 +102,32 @@ class StripeWebhookController extends Controller
             return;
         }
 
-        // 2. Nueva suscripción (incluyendo Mes de Gracia de 30 días)
+        // 2. Nueva suscripción (con o sin mes de gracia según config/plans.php)
         if (($session->mode ?? '') === 'subscription') {
-            $cycle = ($metadata['billing_cycle'] ?? 'monthly') === 'annual' ? 'annual' : 'monthly';
-            $isTrialStart = ((int) ($session->amount_total ?? 0)) === 0;
+            $planCode     = StripeBillingService::normalizePlanCode($metadata['plan_code'] ?? $metadata['billing_cycle'] ?? $tenant->plan_code);
+            $plan         = BillingConfigService::plan($planCode);
+            $cycle        = (string) ($plan['billing_cycle'] ?? 'monthly');
+            $trialDays    = (int) ($plan['trial_days'] ?? 0);
+            $isTrialStart = ((int) ($session->amount_total ?? 0)) === 0 && $trialDays > 0;
 
-            $tenant->update([
+            $updates = [
                 'stripe_customer_id'     => $session->customer ?: $tenant->stripe_customer_id,
                 'stripe_subscription_id' => $session->subscription ?: $tenant->stripe_subscription_id,
+                'plan_code'              => $planCode,
                 'billing_cycle'          => $cycle,
+                'billing_mode'           => 'stripe',
                 'subscription_status'    => $isTrialStart ? 'trialing' : 'active',
-                'trial_ends_at'          => $isTrialStart ? now()->addDays(30) : $tenant->trial_ends_at,
+                'trial_ends_at'          => $isTrialStart ? now()->addDays($trialDays) : $tenant->trial_ends_at,
                 'is_active'              => true,
-            ]);
+            ];
 
-            // Aprovisionar portada, menú y ajustes solo si el tenant aún no tiene páginas
+            if (empty($plan['includes_ai'])) {
+                $updates['ai_included_balance_mxn'] = 0;
+                $updates['ai_cycle_renews_at']      = null;
+            }
+
+            $tenant->update($updates);
+
             $alreadyProvisioned = Page::withoutGlobalScope('tenant')
                 ->where('tenant_id', $tenant->id)
                 ->exists();
@@ -127,16 +140,16 @@ class StripeWebhookController extends Controller
                 TenantProvisioner::provision($tenant, $ownerEmail ?: 'contacto@webiconica.com');
             }
 
-            // Abonar los $10.00 MXN del mes de gracia de forma idempotente (una sola vez por tenant)
-            if ($isTrialStart && !$tenant->ai_trial_used) {
-                $wallet->grantTrial($tenant, 10.00, 'trial_' . $session->id);
+            $trialGrant = (float) ($plan['trial_ai_grant_mxn'] ?? 0);
+            if ($isTrialStart && $trialGrant > 0 && !$tenant->ai_trial_used) {
+                $wallet->grantTrial($tenant, $trialGrant, 'trial_' . $session->id);
             }
         }
     }
 
     protected function handleInvoicePaid(object $invoice, AiWalletService $wallet): void
     {
-        // Ignorar la factura de $0.00 que Stripe emite al arrancar el trial de 30 días
+        // Ignorar la factura de $0.00 al iniciar trial
         $amountPaid = (int) ($invoice->amount_paid ?? 0);
         if ($amountPaid <= 0) {
             return;
@@ -147,36 +160,51 @@ class StripeWebhookController extends Controller
             return;
         }
 
-        $cycle     = $this->detectBillingCycleFromInvoice($invoice, $tenant);
-        $periodEnd = $this->extractPeriodEnd($invoice);
+        $planCode  = $this->detectPlanCodeFromInvoice($invoice, $tenant);
+        $plan      = BillingConfigService::plan($planCode);
+        $cycle     = (string) ($plan['billing_cycle'] ?? $this->detectBillingCycleFromInvoice($invoice, $tenant));
+        $periodEnd = $this->extractPeriodEnd($invoice, $cycle);
 
-        $tenant->update([
+        $updates = [
             'stripe_customer_id'     => $invoice->customer ?: $tenant->stripe_customer_id,
             'stripe_subscription_id' => $invoice->subscription ?: $tenant->stripe_subscription_id,
+            'plan_code'              => $planCode,
             'billing_cycle'          => $cycle,
+            'billing_mode'           => 'stripe',
             'subscription_status'    => 'active',
             'subscription_ends_at'   => $periodEnd,
             'is_active'              => true,
-        ]);
+        ];
 
-        // Restablecer los $50.00 MXN mensuales incluidos (idempotente por ID de factura)
-        $wallet->resetMonthlyIncluded(
-            $tenant,
-            50.00,
-            'inv_monthly_' . $invoice->id,
-            $cycle === 'annual'
-                ? 'Saldo mensual IA incluido — Mes 1 Plan Anual'
-                : 'Renovación mensual de saldo IA incluido ($50 MXN)'
-        );
+        // Planes sin IA: conservar bolsas compradas, pero limpiar cupo mensual incluido
+        if (empty($plan['includes_ai'])) {
+            $updates['ai_included_balance_mxn'] = 0;
+            $updates['ai_cycle_renews_at']      = null;
+        }
 
-        // Bono de bienvenida único de $150.00 MXN al pagarse el Plan Anual
-        if ($cycle === 'annual' && !$tenant->annual_bonus_granted) {
+        $tenant->update($updates);
+
+        // Planes con IA: abonar mensual incluido y bono anual si corresponde
+        $monthlyGrant = (float) ($plan['monthly_ai_grant_mxn'] ?? 0);
+        if (!empty($plan['includes_ai']) && $monthlyGrant > 0) {
+            $wallet->resetMonthlyIncluded(
+                $tenant,
+                $monthlyGrant,
+                'inv_monthly_' . $invoice->id,
+                $cycle === 'annual'
+                    ? "Saldo mensual IA incluido — Mes 1 {$plan['name']}"
+                    : "Renovación mensual de saldo IA incluido ($" . number_format($monthlyGrant, 0) . " MXN)"
+            );
+        }
+
+        $annualBonus = (float) ($plan['annual_ai_bonus_mxn'] ?? 0);
+        if (!empty($plan['includes_ai']) && $annualBonus > 0 && !$tenant->annual_bonus_granted) {
             $wallet->creditTopup(
                 $tenant,
-                150.00,
+                $annualBonus,
                 'inv_annual_bonus_' . $invoice->id,
                 AiWalletTransaction::TYPE_BONUS,
-                'Bono de bienvenida Plan Anual (+$150 MXN que no caduca)'
+                "Bono de bienvenida {$plan['name']} (+$" . number_format($annualBonus, 0) . " MXN que no caduca)"
             );
             $tenant->update(['annual_bonus_granted' => true]);
         }
@@ -189,7 +217,6 @@ class StripeWebhookController extends Controller
             return;
         }
 
-        // No suspender de inmediato: permitir los reintentos automáticos (Stripe Smart Retries)
         $tenant->update([
             'subscription_status' => 'past_due',
         ]);
@@ -225,14 +252,28 @@ class StripeWebhookController extends Controller
             return;
         }
 
+        $priceId  = $subscription->items->data[0]->price->id ?? null;
+        $planCode = StripeBillingService::resolvePlanCodeFromPriceId($priceId)
+            ?? ($subscription->metadata->plan_code ?? null)
+            ?? $tenant->plan_code;
+
+        $plan     = BillingConfigService::plan($planCode);
         $interval = $subscription->items->data[0]->price->recurring->interval ?? null;
-        $cycle    = $interval === 'year' ? 'annual' : ($interval === 'month' ? 'monthly' : $tenant->billing_cycle);
+        $cycle    = $plan['billing_cycle']
+            ?? ($interval === 'year' ? 'annual' : ($interval === 'month' ? 'monthly' : $tenant->billing_cycle));
 
         $updates = [
             'stripe_subscription_id' => $subscription->id,
+            'plan_code'              => $planCode,
             'billing_cycle'          => $cycle,
+            'billing_mode'           => 'stripe',
             'subscription_status'    => (string) ($subscription->status ?? $tenant->subscription_status),
         ];
+
+        if (empty($plan['includes_ai'])) {
+            $updates['ai_included_balance_mxn'] = 0;
+            $updates['ai_cycle_renews_at']      = null;
+        }
 
         if (!empty($subscription->current_period_end)) {
             $updates['subscription_ends_at'] = Carbon::createFromTimestamp((int) $subscription->current_period_end);
@@ -258,6 +299,12 @@ class StripeWebhookController extends Controller
             return;
         }
 
+        // No suspender si el Super Admin migró al cliente manualmente a cobro manual activo
+        if ($tenant->billing_mode === 'manual' && $tenant->subscription_ends_at?->isFuture()) {
+            $tenant->update(['stripe_subscription_id' => null]);
+            return;
+        }
+
         $tenant->update([
             'subscription_status' => 'canceled',
             'is_active'           => false,
@@ -280,6 +327,27 @@ class StripeWebhookController extends Controller
         return null;
     }
 
+    protected function detectPlanCodeFromInvoice(object $invoice, Tenant $tenant): string
+    {
+        $line    = $invoice->lines->data[0] ?? null;
+        $priceId = $line->price->id ?? $line->pricing->price_details->price ?? null;
+
+        $byPrice = StripeBillingService::resolvePlanCodeFromPriceId($priceId);
+        if ($byPrice) {
+            return $byPrice;
+        }
+
+        $metaPlan = $line->metadata->plan_code
+            ?? $invoice->subscription_details->metadata->plan_code
+            ?? null;
+
+        if (!empty($metaPlan)) {
+            return StripeBillingService::normalizePlanCode($metaPlan);
+        }
+
+        return $tenant->plan_code ?: 'ia_mensual';
+    }
+
     protected function detectBillingCycleFromInvoice(object $invoice, Tenant $tenant): string
     {
         $line     = $invoice->lines->data[0] ?? null;
@@ -295,12 +363,14 @@ class StripeWebhookController extends Controller
         return $tenant->billing_cycle ?: 'monthly';
     }
 
-    protected function extractPeriodEnd(object $invoice): Carbon
+    protected function extractPeriodEnd(object $invoice, string $cycle): Carbon
     {
         $endTs = $invoice->lines->data[0]->period->end ?? null;
 
-        return $endTs
-            ? Carbon::createFromTimestamp((int) $endTs)
-            : now()->addMonth();
+        if ($endTs) {
+            return Carbon::createFromTimestamp((int) $endTs);
+        }
+
+        return $cycle === 'annual' ? now()->addYear() : now()->addMonth();
     }
 }

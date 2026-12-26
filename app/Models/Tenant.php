@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use App\Services\BillingConfigService;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Tenant extends Model
 {
@@ -45,6 +47,15 @@ class Tenant extends Model
         'trial_ends_at',
         'subscription_ends_at',
         'annual_bonus_granted',
+        'plan_code',
+        'billing_mode',
+        'allow_stripe_billing',
+        'allow_manual_billing',
+        'last_manual_payment_at',
+        'manual_billing_notes',
+        'cwp_domain_status',
+        'cwp_ssl_status',
+        'cwp_last_error',
     ];
 
     protected $casts = [
@@ -65,7 +76,87 @@ class Tenant extends Model
         'trial_ends_at'        => 'datetime',
         'subscription_ends_at' => 'datetime',
         'annual_bonus_granted' => 'boolean',
+        'allow_stripe_billing'   => 'boolean',
+        'allow_manual_billing'   => 'boolean',
+        'last_manual_payment_at' => 'datetime',
+        'cwp_synced_at' => 'datetime',
     ];
+
+    public function manualPayments(): HasMany
+    {
+        return $this->hasMany(TenantManualPayment::class)->latest('paid_at');
+    }
+
+    public function planDefinition(): array
+    {
+        return BillingConfigService::plan($this->plan_code ?: 'ia_mensual');
+    }
+
+    public function planName(): string
+    {
+        return (string) ($this->planDefinition()['name'] ?? 'Plan IA Mensual');
+    }
+
+    public function isAnnualOnlyPlan(): bool
+    {
+        return ($this->planDefinition()['allowed_cycles'] ?? []) === ['annual'];
+    }
+
+    public function includesMonthlyAi(): bool
+    {
+        return (bool) ($this->planDefinition()['includes_ai'] ?? false);
+    }
+
+    public function monthlyAiGrantMxn(): float
+    {
+        return (float) ($this->planDefinition()['monthly_ai_grant_mxn'] ?? 0.0);
+    }
+
+    public function annualAiBonusMxn(): float
+    {
+        return (float) ($this->planDefinition()['annual_ai_bonus_mxn'] ?? 0.0);
+    }
+
+    public function trialDays(): int
+    {
+        return (int) ($this->planDefinition()['trial_days'] ?? 0);
+    }
+
+    public function maxPages(): ?int
+    {
+        $limit = $this->planDefinition()['max_pages'] ?? null;
+
+        return $limit !== null ? (int) $limit : null;
+    }
+
+    public function hasPlanFeature(string $feature): bool
+    {
+        if ($this->id === 1 || $this->plan_code === 'internal') {
+            return true;
+        }
+
+        return (bool) ($this->planDefinition()['features'][$feature] ?? false);
+    }
+
+    public function isManualBilling(): bool
+    {
+        return $this->billing_mode === 'manual';
+    }
+
+    public function isStripeBilling(): bool
+    {
+        return $this->billing_mode === 'stripe';
+    }
+
+    public function canUseStripeBilling(?string $targetPlanCode = null): bool
+    {
+        return BillingConfigService::isStripeEnabled($targetPlanCode ?? $this->plan_code, $this);
+    }
+
+    public function canUseManualBilling(?string $targetPlanCode = null): bool
+    {
+        return BillingConfigService::isManualEnabled($targetPlanCode ?? $this->plan_code, $this);
+    }
 
     public function aiTotalBalanceMxn(): float
     {

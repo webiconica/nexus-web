@@ -46,15 +46,36 @@ return [
         'secret'         => env('STRIPE_SECRET', ''),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET', ''),
         'prices'         => [
-            'monthly'     => env('STRIPE_PRICE_MONTHLY', ''),
-            'annual'      => env('STRIPE_PRICE_ANNUAL', ''),
-            'impulso'     => env('STRIPE_PRICE_PACK_IMPULSO', ''),
-            'crecimiento' => env('STRIPE_PRICE_PACK_CRECIMIENTO', ''),
-            'escala'      => env('STRIPE_PRICE_PACK_ESCALA', ''),
+            'presencia_anual' => env('STRIPE_PRICE_PRESENCIA_ANNUAL', ''),
+            'comercial_anual' => env('STRIPE_PRICE_COMERCIAL_ANNUAL', ''),
+            'monthly'         => env('STRIPE_PRICE_MONTHLY', ''),
+            'annual'          => env('STRIPE_PRICE_ANNUAL', ''),
+            'impulso'         => env('STRIPE_PRICE_PACK_IMPULSO', ''),
+            'crecimiento'     => env('STRIPE_PRICE_PACK_CRECIMIENTO', ''),
+            'escala'          => env('STRIPE_PRICE_PACK_ESCALA', ''),
         ],
     ],
     'support' => [
         'whatsapp' => env('SUPPORT_WHATSAPP_NUMBER', ''),
+    ],
+    'manual_billing' => [
+        'bank_name'   => env('SPEI_BANK_NAME', ''),
+        'beneficiary' => env('SPEI_BENEFICIARY', ''),
+        'clabe'       => env('SPEI_CLABE', ''),
+        'account'     => env('SPEI_ACCOUNT', ''),
+        'whatsapp'    => env('SPEI_WHATSAPP', env('SUPPORT_WHATSAPP_NUMBER', '')),
+        'email'       => env('SPEI_EMAIL', ''),
+        'notes'       => env('SPEI_NOTES', 'Al confirmar tu transferencia activaremos tu cuenta de inmediato.'),
+    ],
+
+    'cwp' => [
+        'url'             => rtrim((string) env('CWP_API_URL', ''), '/'),
+        'key'             => (string) env('CWP_API_KEY', ''),
+        'user'            => (string) env('CWP_ACCOUNT_USER', 'webiconi'),
+        'server_ip'       => (string) env('CWP_SERVER_IP', ''),
+        'domain_endpoint' => trim((string) env('CWP_DOMAIN_ENDPOINT', 'addondomain'), '/'),
+        'domain_path'     => (string) env('CWP_DOMAIN_PATH', '/public_html'),
+        'verify_ssl'      => (bool) env('CWP_VERIFY_SSL', false),
     ],
 
 ];

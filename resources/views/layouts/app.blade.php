@@ -19,27 +19,40 @@
         @php
             $authUser          = auth()->user();
             $currentTenant     = \App\Services\TenantContext::current();
-            $crmOnly           = $currentTenant?->crm_only_mode ?? false;
+            $crmOnly           = (bool) ($currentTenant?->crm_only_mode ?? false);
             $isSuperAdmin      = $authUser && $authUser->hasRole('Super Admin');
             $accessibleTenants = $authUser ? $authUser->accessibleTenants() : collect();
+
+            $canUseBlog    = !$currentTenant || !method_exists($currentTenant, 'hasPlanFeature') || $currentTenant->hasPlanFeature('blog');
+            $canUseCatalog = !$currentTenant || !method_exists($currentTenant, 'hasPlanFeature') || $currentTenant->hasPlanFeature('catalog');
+            $planLabel     = ($currentTenant && method_exists($currentTenant, 'planName'))
+                ? $currentTenant->planName()
+                : null;
 
             $activeSiteUrl = ($currentTenant && !empty($currentTenant->custom_domain))
                 ? 'https://' . $currentTenant->custom_domain
                 : (($currentTenant && $currentTenant->id !== 1)
                     ? route('tenant.preview.home', $currentTenant->slug)
                     : url('/'));
+
+            $navBase     = 'flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl font-semibold transition-all duration-200';
+            $navActive   = 'bg-brandDark text-white shadow-md';
+            $navIdle     = 'text-gray-600 hover:bg-gray-50 hover:text-brandDark';
+            $navLocked   = 'text-gray-400 hover:bg-gray-50 hover:text-gray-600';
         @endphp
 
         <div class="min-h-screen bg-gray-50 flex">
 
             <!-- BARRA LATERAL FIJA -->
-            <aside class="w-64 bg-white shadow-lg h-screen fixed top-0 left-0 flex flex-col z-50">
+            <aside class="w-64 bg-white shadow-lg h-screen fixed top-0 left-0 flex flex-col z-50 border-r border-gray-100">
+                <!-- Marca -->
                 <div class="h-16 flex items-center justify-center border-b border-gray-100 px-4 shrink-0">
-                    <span class="text-2xl font-bold text-brandDark tracking-widest uppercase">
+                    <span class="text-xl font-bold text-brandDark tracking-widest uppercase">
                         {{ $crmOnly ? 'Webicónica Flow' : 'Webicónica' }}
                     </span>
                 </div>
 
+                <!-- Selector de Sitio Activo -->
                 @if($currentTenant)
                     <div class="px-4 py-3 border-b border-gray-100 bg-gray-50/70 shrink-0"
                          x-data="{ openSwitcher: false }"
@@ -101,6 +114,14 @@
                             </div>
                         @endif
 
+                        @if($planLabel)
+                            <div class="mt-2 px-1">
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold truncate max-w-full">
+                                    <i class="fas fa-layer-group text-[9px]"></i> {{ $planLabel }}
+                                </span>
+                            </div>
+                        @endif
+
                         <div class="mt-2 flex items-center justify-between gap-2 px-1">
                             @unless($crmOnly)
                                 <a href="{{ $activeSiteUrl }}" target="_blank"
@@ -113,107 +134,160 @@
 
                             <a href="{{ route('admin.sites.index') }}"
                                class="inline-flex items-center gap-1 text-[11px] font-bold text-gray-600 hover:text-brandDark transition">
-                                <i class="fas fa-layer-group text-[10px]"></i>
+                                <i class="fas fa-globe text-[10px]"></i>
                                 {{ $authUser && $authUser->canCreateMoreSites() ? '+ Nuevo sitio' : 'Mis sitios' }}
                             </a>
                         </div>
-
-                        
                     </div>
                 @endif
 
                 <!-- MENÚ DE NAVEGACIÓN -->
-                <nav class="flex-1 px-4 py-5 space-y-1.5 overflow-y-auto text-sm">
+                <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto text-sm">
+
+                    <!-- 1. OPERACIÓN & VENTAS -->
+                    <div class="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                        Principal
+                    </div>
+
                     <a href="{{ route('dashboard') }}"
-                       class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('dashboard') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-chart-pie w-5 text-center"></i>
-                        Dashboard / Leads
+                       class="{{ $navBase }} {{ request()->routeIs('dashboard') ? $navActive : $navIdle }}">
+                        <span class="flex items-center gap-3 min-w-0">
+                            <i class="fas fa-chart-pie w-5 text-center shrink-0"></i>
+                            <span class="truncate">Dashboard / Leads</span>
+                        </span>
                     </a>
 
                     <a href="{{ route('admin.crm.index') }}"
-                       class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.crm.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-comments-dollar w-5 text-center"></i>
-                        CRM & Chatbot
+                       class="{{ $navBase }} {{ request()->routeIs('admin.crm.*') ? $navActive : $navIdle }}">
+                        <span class="flex items-center gap-3 min-w-0">
+                            <i class="fas fa-comments-dollar w-5 text-center shrink-0"></i>
+                            <span class="truncate">CRM & Chatbot</span>
+                        </span>
                     </a>
 
-                    <a href="{{ route('admin.integrations.index') }}"
-                       class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.integrations.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-plug w-5 text-center"></i>
-                        Integraciones & API
-                    </a>
-
+                    <!-- 2. SITIO WEB & CONTENIDO -->
                     @unless($crmOnly)
-                        <div class="pt-3 pb-1 px-4 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                        <div class="pt-4 pb-1 px-3.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                             Sitio Web
                         </div>
 
                         <a href="{{ route('admin.pages.index') }}"
-                           class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.pages.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                            <i class="fas fa-file-lines w-5 text-center"></i>
-                            Páginas
+                           class="{{ $navBase }} {{ request()->routeIs('admin.pages.*') ? $navActive : $navIdle }}">
+                            <span class="flex items-center gap-3 min-w-0">
+                                <i class="fas fa-file-lines w-5 text-center shrink-0"></i>
+                                <span class="truncate">Páginas</span>
+                            </span>
+                        </a>
+
+                        <a href="{{ $canUseCatalog ? route('admin.products.index') : route('admin.billing.index') }}"
+                           title="{{ $canUseCatalog ? 'Gestionar catálogo y productos' : 'Disponible desde Plan Comercial ($999/año)' }}"
+                           class="{{ $navBase }} {{ !$canUseCatalog ? $navLocked : (request()->routeIs('admin.products.*', 'admin.product-categories.*') ? $navActive : $navIdle) }}">
+                            <span class="flex items-center gap-3 min-w-0">
+                                <i class="fas fa-box-open w-5 text-center shrink-0"></i>
+                                <span class="truncate">Catálogo / Productos</span>
+                            </span>
+                            @unless($canUseCatalog)
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-bold shrink-0">
+                                    <i class="fas fa-lock"></i>
+                                </span>
+                            @endunless
+                        </a>
+
+                        <a href="{{ $canUseBlog ? route('admin.posts.index') : route('admin.billing.index') }}"
+                           title="{{ $canUseBlog ? 'Gestionar blog y artículos' : 'Disponible desde Plan Comercial ($999/año)' }}"
+                           class="{{ $navBase }} {{ !$canUseBlog ? $navLocked : (request()->routeIs('admin.posts.*', 'admin.post-categories.*') ? $navActive : $navIdle) }}">
+                            <span class="flex items-center gap-3 min-w-0">
+                                <i class="fas fa-pen-nib w-5 text-center shrink-0"></i>
+                                <span class="truncate">Blog / Entradas</span>
+                            </span>
+                            @unless($canUseBlog)
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-bold shrink-0">
+                                    <i class="fas fa-lock"></i>
+                                </span>
+                            @endunless
                         </a>
 
                         <a href="{{ route('admin.menu.index') }}"
-                           class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.menu.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                            <i class="fas fa-bars w-5 text-center"></i>
-                            Menú Principal
-                        </a>
-
-                        <a href="{{ route('admin.posts.index') }}"
-                           class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.posts.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                            <i class="fas fa-pen-nib w-5 text-center"></i>
-                            Blog / Entradas
+                           class="{{ $navBase }} {{ request()->routeIs('admin.menu.*') ? $navActive : $navIdle }}">
+                            <span class="flex items-center gap-3 min-w-0">
+                                <i class="fas fa-bars w-5 text-center shrink-0"></i>
+                                <span class="truncate">Menú Principal</span>
+                            </span>
                         </a>
 
                         <a href="{{ route('admin.media.index') }}"
-                           class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.media.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                            <i class="fas fa-images w-5 text-center"></i>
-                            Multimedia
+                           class="{{ $navBase }} {{ request()->routeIs('admin.media.*') ? $navActive : $navIdle }}">
+                            <span class="flex items-center gap-3 min-w-0">
+                                <i class="fas fa-images w-5 text-center shrink-0"></i>
+                                <span class="truncate">Multimedia</span>
+                            </span>
                         </a>
                     @endunless
 
-                    <div class="pt-3 pb-1 px-4 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                        Sistema
+                    <!-- 3. CUENTA, IA & FACTURACIÓN -->
+                    <div class="pt-4 pb-1 px-3.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                        Cuenta & IA
+                    </div>
+
+                    <a href="{{ route('admin.ai-wallet.index') }}"
+                       class="{{ $navBase }} {{ request()->routeIs('admin.ai-wallet.*') ? $navActive : $navIdle }}">
+                        <span class="flex items-center gap-3 min-w-0">
+                            <i class="fas fa-wallet w-5 text-center shrink-0"></i>
+                            <span class="truncate">Saldo IA & Bolsas</span>
+                        </span>
+                    </a>
+
+                    <a href="{{ route('admin.billing.index') }}"
+                       class="{{ $navBase }} {{ request()->routeIs('admin.billing.*') ? $navActive : $navIdle }}">
+                        <span class="flex items-center gap-3 min-w-0">
+                            <i class="fas fa-credit-card w-5 text-center shrink-0"></i>
+                            <span class="truncate">Suscripción & Facturas</span>
+                        </span>
+                    </a>
+
+                    <!-- 4. AJUSTES & CONEXIONES -->
+                    <div class="pt-4 pb-1 px-3.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                        Configuración
                     </div>
 
                     <a href="{{ route('admin.settings.index') }}"
-                       class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.settings.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-cogs w-5 text-center"></i>
-                        Configuración Global
+                       class="{{ $navBase }} {{ request()->routeIs('admin.settings.*') ? $navActive : $navIdle }}">
+                        <span class="flex items-center gap-3 min-w-0">
+                            <i class="fas fa-cogs w-5 text-center shrink-0"></i>
+                            <span class="truncate">Configuración Global</span>
+                        </span>
                     </a>
 
+                    <a href="{{ route('admin.integrations.index') }}"
+                       class="{{ $navBase }} {{ request()->routeIs('admin.integrations.*') ? $navActive : $navIdle }}">
+                        <span class="flex items-center gap-3 min-w-0">
+                            <i class="fas fa-plug w-5 text-center shrink-0"></i>
+                            <span class="truncate">Integraciones & API</span>
+                        </span>
+                    </a>
+
+                    <!-- 5. ADMINISTRACIÓN PLATAFORMA (SOLO SUPER ADMIN) -->
                     @if($isSuperAdmin)
+                        <div class="pt-4 pb-1 px-3.5 text-[10px] font-bold uppercase tracking-wider text-indigo-500">
+                            Super Admin
+                        </div>
+
                         <a href="{{ route('admin.tenants.index') }}"
-                           class="flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-all duration-200 {{ request()->routeIs('admin.tenants.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                            <i class="fas fa-building w-5 text-center"></i>
-                            Clientes Multi-Tenant
+                           class="{{ $navBase }} {{ request()->routeIs('admin.tenants.*') ? $navActive : 'text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50' }}">
+                            <span class="flex items-center gap-3 min-w-0">
+                                <i class="fas fa-building w-5 text-center shrink-0"></i>
+                                <span class="truncate">Clientes Multi-Tenant</span>
+                            </span>
                         </a>
                     @endif
-
-                    <a href="{{ route('admin.products.index') }}"
-                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-semibold transition-all duration-300 {{ request()->routeIs('admin.products.*') || request()->routeIs('admin.product-categories.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-box-open w-5 text-center"></i> Catálogo / Productos
-                    </a>
-
-                    <a href="{{ route('admin.ai-wallet.index') }}"
-                       class="flex items-center gap-3 px-4 py-3 rounded-xl font-semibold transition-all duration-300 {{ request()->routeIs('admin.ai-wallet.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-wallet w-5 text-center"></i> Saldo IA & Bolsas
-                    </a>
-                    <a href="{{ route('admin.billing.index') }}"
-                       class="flex items-center gap-3 px-4 py-3 rounded-xl font-semibold transition-all duration-300 {{ request()->routeIs('admin.billing.*') ? 'bg-brandDark text-white shadow-md' : 'text-gray-500 hover:bg-gray-50 hover:text-brandDark' }}">
-                        <i class="fas fa-credit-card w-5 text-center"></i> Suscripción & Facturas
-                    </a>
-
-                    
                 </nav>
 
-
                 <!-- PIE DE BARRA LATERAL: PERFIL Y CERRAR SESIÓN -->
-                <div class="p-4 border-t border-gray-100 space-y-2 shrink-0">
+                <div class="p-3.5 border-t border-gray-100 space-y-2 shrink-0 bg-white">
                     @if($authUser)
                         <a href="{{ route('profile.edit') }}"
                            class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-50 hover:text-brandDark transition">
-                            <i class="fas fa-user-circle text-base text-gray-400"></i>
+                            <i class="fas fa-user-circle text-base text-gray-400 shrink-0"></i>
                             <span class="truncate">{{ $authUser->name }}</span>
                         </a>
                     @endif
@@ -221,7 +295,7 @@
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
                         <button type="submit"
-                                class="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm text-red-500 font-bold hover:bg-red-50 rounded-xl transition">
+                                class="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs text-red-500 font-bold hover:bg-red-50 rounded-xl transition">
                             <i class="fas fa-sign-out-alt"></i> Cerrar Sesión
                         </button>
                     </form>
@@ -230,7 +304,8 @@
 
             <!-- ÁREA DE CONTENIDO PRINCIPAL -->
             <div class="flex-1 ml-64 flex flex-col min-h-screen">
-            @include('admin.partials.ai-status-bar')
+                @include('admin.partials.ai-status-bar')
+
                 @isset($header)
                     <header class="bg-white shadow-sm border-b border-gray-100">
                         <div class="max-w-7xl mx-auto py-5 px-4 sm:px-6 lg:px-8">
@@ -315,8 +390,9 @@
             }
         }
         </script>
+
         @auth
-    @include('admin.partials.help-chatbot')
-@endauth
+            @include('admin.partials.help-chatbot')
+        @endauth
     </body>
 </html>

@@ -3,28 +3,32 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
-use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 #[Fillable(['tenant_id', 'name', 'email', 'password', 'max_sites'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, HasRoles;
+
+    public const MAX_DRAFT_SITES = 2;
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
-            'password' => 'hashed',
+            'password'          => 'hashed',
             'max_sites'         => 'integer',
         ];
     }
@@ -52,7 +56,22 @@ class User extends Authenticatable
     }
 
     /**
-     * Devuelve todos los sitios que esta cuenta puede administrar desde el selector.
+     * Consulta base de todos los tenants vinculados a este usuario (pivote o tenant_id principal).
+     */
+    protected function ownedTenantsQuery(): Builder
+    {
+        return Tenant::query()->where(function (Builder $query) {
+            if (!empty($this->tenant_id)) {
+                $query->where('id',$this->tenant_id)
+                    ->orWhereHas('users', fn (Builder $q) => $q->where('users.id',$this->id));
+            } else {
+                $query->whereHas('users', fn (Builder$q) => $q->where('users.id',$this->id));
+            }
+        });
+    }
+
+    /**
+     * Devuelve todos los sitios activos que esta cuenta puede administrar desde el selector.
      */
     public function accessibleTenants(): Collection
     {
@@ -60,11 +79,8 @@ class User extends Authenticatable
             return Tenant::orderBy('id')->get();
         }
 
-        return Tenant::where('is_active', true)
-            ->where(function ($query) {
-                $query->where('id', $this->tenant_id)
-                    ->orWhereHas('users', fn ($q) => $q->where('users.id', $this->id));
-            })
+        return $this->ownedTenantsQuery()
+            ->where('is_active', true)
             ->orderBy('id')
             ->get();
     }
@@ -78,7 +94,7 @@ class User extends Authenticatable
             return Tenant::where('id', $tenantId)->exists();
         }
 
-        $isActive = Tenant::where('id', $tenantId)
+        $isActive = Tenant::where('id',$tenantId)
             ->where('is_active', true)
             ->exists();
 
@@ -86,15 +102,69 @@ class User extends Authenticatable
             return false;
         }
 
-        if ((int) $this->tenant_id === $tenantId) {
+        if (!empty($this->tenant_id) && (int) $this->tenant_id ===$tenantId) {
             return true;
         }
 
-        return $this->tenants()->where('tenants.id', $tenantId)->exists();
+        return $this->tenants()->where('tenants.id',$tenantId)->exists();
     }
 
     /**
-     * Límite máximo de sitios permitidos para esta cuenta (null = ilimitado para Super Admin).
+     * Cantidad de sitios en modo prueba / sin pago activo que posee el usuario.
+     */
+    public function draftSitesCount(): int
+    {
+        if ($this->isSuperAdmin()) {
+            return 0;
+        }
+
+        return $this->ownedTenantsQuery()
+            ->where(function (Builder $q) {$q->whereNull('subscription_status')
+                    ->orWhereNotIn('subscription_status', ['active', 'internal']);
+            })
+            ->count();
+    }
+
+    /**
+     * Cantidad de sitios publicados / pagados activos (ilimitados).
+     */
+    public function publishedSitesCount(): int
+    {
+        if ($this->isSuperAdmin()) {
+            return Tenant::whereIn('subscription_status', ['active', 'internal'])->count();
+        }
+
+        return $this->ownedTenantsQuery()
+            ->whereIn('subscription_status', ['active', 'internal'])
+            ->count();
+    }
+
+    /**
+     * Puede crear un nuevo sitio de prueba si tiene menos de 2 sin publicar.
+     */
+    public function canCreateMoreSites(): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->draftSitesCount() < self::MAX_DRAFT_SITES;
+    }
+
+    /**
+     * Espacios de prueba disponibles (null = ilimitado para Super Admin).
+     */
+    public function remainingDraftSlots(): ?int
+    {
+        if ($this->isSuperAdmin()) {
+            return null;
+        }
+
+        return max(0, self::MAX_DRAFT_SITES - $this->draftSitesCount());
+    }
+
+    /**
+     * Compatibilidad con llamadas heredadas: límite de sitios en prueba (null = ilimitado).
      */
     public function maxSitesLimit(): ?int
     {
@@ -102,34 +172,14 @@ class User extends Authenticatable
             return null;
         }
 
-        return max(1, (int) ($this->max_sites ?? 1));
+        return self::MAX_DRAFT_SITES;
     }
 
     /**
-     * Indica si la cuenta aún tiene cupo para crear otro sitio desde su panel.
-     */
-    public function canCreateMoreSites(): bool
-    {
-        $limit = $this->maxSitesLimit();
-
-        if ($limit === null) {
-            return true;
-        }
-
-        return $this->accessibleTenants()->count() < $limit;
-    }
-
-    /**
-     * Espacios disponibles para crear sitios (null = ilimitado).
+     * Compatibilidad con llamadas heredadas: espacios de prueba disponibles.
      */
     public function remainingSiteSlots(): ?int
     {
-        $limit = $this->maxSitesLimit();
-
-        if ($limit === null) {
-            return null;
-        }
-
-        return max(0, $limit - $this->accessibleTenants()->count());
+        return $this->remainingDraftSlots();
     }
 }

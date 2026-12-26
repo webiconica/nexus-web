@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Http;
+use App\Services\AiWalletService;
 
 class SettingController extends Controller
 {
@@ -134,6 +135,7 @@ class SettingController extends Controller
         Cache::forget("nav_store_categories_tenant_{$tenantId}");
         Cache::forget("nav_blog_categories_tenant_{$tenantId}");
         Cache::forget("footer_recent_posts_tenant_{$tenantId}");
+        AiWalletService::forgetStatusCache($tenantId);
 
         return redirect()
             ->back()

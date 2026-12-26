@@ -23,6 +23,16 @@
                 </div>
             @endif
 
+            @if(session('error'))
+                <div class="mb-4 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between gap-3">
+                    <span>{{ session('error') }}</span>
+                    <a href="{{ route('admin.billing.index') }}"
+                    class="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shrink-0">
+                        Mejorar plan
+                    </a>
+                </div>
+            @endif
+
             @if(in_array(session('status'), ['pagina-creada', 'pagina-actualizada'], true))
                 <script>
                     try {

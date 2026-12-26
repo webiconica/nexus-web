@@ -30,6 +30,10 @@ class PageController extends Controller
     // 3. Formulario de creación
     public function create()
     {
+        if ($blocked = $this->ensurePageLimitNotReached()) {
+            return $blocked;
+        }
+
         $settings = Setting::whereIn('key', [
             'site_name',
             'site_description',
@@ -97,6 +101,10 @@ class PageController extends Controller
     // 4. Guardar la nueva página en la BD
     public function store(Request $request)
     {
+
+        if ($blocked = $this->ensurePageLimitNotReached()) {
+            return $blocked;
+        }
         // Normalizamos el slug ANTES de validar para que la regla unique evalúe el slug final real
         $request->merge([
             'slug' => Str::slug($request->input('slug') ?: $request->input('title')),
@@ -174,5 +182,30 @@ class PageController extends Controller
         $page->delete();
 
         return redirect()->route('admin.pages.index')->with('status', 'pagina-eliminada');
+    }
+
+    protected function ensurePageLimitNotReached(): ?\Illuminate\Http\RedirectResponse
+    {
+        $tenant = \App\Services\TenantContext::current();
+        if (!$tenant || $tenant->id === 1) {
+            return null;
+        }
+
+        $maxPages = $tenant->maxPages();
+        if ($maxPages === null) {
+            return null;
+        }
+
+        $currentCount = \App\Models\Page::count();
+        if ($currentCount >= $maxPages) {
+            return redirect()
+                ->route('admin.pages.index')
+                ->with(
+                    'error',
+                    "Alcanzaste el límite de {$maxPages} páginas de tu {$tenant->planName()}. Actualiza al Plan Comercial ($999/año) o a un Plan con IA para crear páginas ilimitadas."
+                );
+        }
+
+        return null;
     }
 }
