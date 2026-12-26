@@ -25,7 +25,6 @@ class ResolveTenant
                 if ($sessionTenantId > 0 && $user->canAccessTenant($sessionTenantId)) {
                     $activeTenant = Tenant::find($sessionTenantId);
                 } elseif ($sessionTenantId > 0) {
-                    // Limpiar si el sitio fue suspendido o se revocó el acceso
                     $request->session()->forget('active_tenant_id');
                 }
 
@@ -40,7 +39,31 @@ class ResolveTenant
                 if ($activeTenant) {
                     TenantContext::set($activeTenant);
                 } else {
-                    TenantContext::clear();
+                    TenantContext::setNone();
+
+                    // Permitir solo rutas que no requieren un sitio activo
+                    $allowedWithoutSite = $request->is(
+                        'dashboard',
+                        'profile',
+                        'profile/*',
+                        'admin/mis-sitios',
+                        'admin/mis-sitios/*',
+                        'admin/cambiar-sitio/*',
+                        'admin/ayuda-chat',
+                        'admin/manual',
+                        'admin/clientes',
+                        'admin/clientes/*'
+                    );
+
+                    if (!$allowedWithoutSite) {
+                        if ($request->expectsJson()) {
+                            return response()->json(['error' => 'Crea o selecciona un sitio activo para continuar.'], 403);
+                        }
+
+                        return redirect()
+                            ->route('admin.sites.index')
+                            ->with('info', 'Crea tu primer sitio para acceder al panel.');
+                    }
                 }
             }
 

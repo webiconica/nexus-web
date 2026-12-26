@@ -22,8 +22,8 @@ trait BelongsToTenant
         });
 
         static::addGlobalScope('tenant', function (Builder $builder) {
-            // Permitir consultas globales en CLI o cuando se use ->withoutGlobalScope('tenant')
-            if (app()->runningInConsole()) {
+            // Permitir migraciones/seeders en CLI salvo que se haya bloqueado con setNone()
+            if (app()->runningInConsole() && !TenantContext::isExplicitlyEmpty() && TenantContext::id() === null) {
                 return;
             }
 

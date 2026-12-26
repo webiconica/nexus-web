@@ -35,6 +35,14 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('*', function ($view) {
             $tenantId = TenantContext::id();
+
+            if ($tenantId === null) {
+                $view->with('globalSettings', []);
+                $view->with('headerMenu', []);
+                $view->with('footerMenu', []);
+                return;
+            }
+            
             $globalSettings = [];
 
             if (Schema::hasTable('settings')) {
