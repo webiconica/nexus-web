@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ $title ?? 'Acceso' }} — Webiconica Flow</title>
+    <title>{{ $title ?? 'Acceso' }} — Webicónica</title>
 
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800,900&display=swap" rel="stylesheet" />
@@ -21,7 +21,7 @@
 <body class="font-sans antialiased bg-slate-50 text-slate-900">
     <div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
 
-        <!-- COLUMNA IZQUIERDA: Branding Webiconica Flow (Visible en Desktop) -->
+        <!-- COLUMNA IZQUIERDA: Branding Webicónica (Visible en Desktop) -->
         <div class="hidden lg:flex lg:col-span-5 xl:col-span-6 bg-gradient-to-br from-[#120742] via-[#1A0B5E] to-[#2E1A8A] text-white p-12 flex-col justify-between relative overflow-hidden">
             <!-- Resplandores decorativos -->
             <div class="absolute -top-24 -left-24 w-96 h-96 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -35,11 +35,11 @@
                     </div>
                     <div>
                         <span class="font-black text-xl tracking-tight block leading-none">WEBICÓNICA</span>
-                        <span class="text-[11px] font-bold uppercase tracking-[0.25em] text-indigo-300">Flow • Chat & CRM</span>
+                        <span class="text-[11px] font-bold uppercase tracking-[0.25em] text-indigo-300">CMS • Web, IA & CRM</span>
                     </div>
                 </a>
                 <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-white/10 border border-white/15 text-indigo-200">
-                    Plataforma IA
+                    Ecosistema IA
                 </span>
             </div>
 
@@ -47,35 +47,35 @@
             <div class="relative z-10 max-w-lg space-y-6 my-auto py-12">
                 <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-semibold">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    Atención 24/7 y seguimiento sin prospectos perdidos
+                    Tu negocio en línea y tus ventas, conectados en un solo panel
                 </div>
 
                 <h1 class="text-3xl xl:text-4xl font-black leading-tight">
-                    Convierte visitas en ventas con <span class="text-indigo-300">Chatbot IA y CRM</span> conectado a tus anuncios.
+                    Crea tu <span class="text-indigo-300">Sitio Web, Catálogo o Blog con IA</span> y vende 24/7 con ChatBot, Agenda y CRM.
                 </h1>
 
                 <p class="text-sm text-indigo-100/80 leading-relaxed">
-                    Instala el asistente en cualquier sitio web con una sola línea de código, unifica leads por WhatsApp o teléfono sin duplicados y envía conversiones reales a Meta Ads y Google Ads.
+                    Construye y administra toda tu presencia digital sin plugins ni suscripciones separadas: genera páginas, productos y artículos con Inteligencia Artificial, atiende y agenda citas en automático, envía avisos por Email y mide qué anuncio de Meta o Google Ads trae cada cliente.
                 </p>
 
                 <div class="space-y-3 pt-2 text-xs text-indigo-100">
-                    <div class="flex items-center gap-3">
-                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                    <div class="flex items-start gap-3">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                             <i class="fa-solid fa-check"></i>
                         </span>
-                        <span><strong>Widget embebible universal:</strong> compatible con WordPress, Shopify, React y HTML.</span>
+                        <span><strong>Web, Catálogo y Blog con IA:</strong> diseña páginas modulares, vende con carrito directo a WhatsApp y publica artículos SEO con imágenes .webp desde un mismo lugar.</span>
                     </div>
-                    <div class="flex items-center gap-3">
-                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                    <div class="flex items-start gap-3">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                             <i class="fa-solid fa-check"></i>
                         </span>
-                        <span><strong>CRM Omnicanal:</strong> historial unificado de chat web, formularios y WhatsApp Cloud API.</span>
+                        <span><strong>ChatBot 24/7, Agenda y Email:</strong> responde dudas al instante, agenda llamadas o visitas sin cruzar horarios y mantén activos a tus contactos con resúmenes y promociones por correo.</span>
                     </div>
-                    <div class="flex items-center gap-3">
-                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                    <div class="flex items-start gap-3">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                             <i class="fa-solid fa-check"></i>
                         </span>
-                        <span><strong>Atribución publicitaria real:</strong> captura automática de GCLID, FBCLID y envío de anticipos confirmados.</span>
+                        <span><strong>CRM Nativo y Atribución Real:</strong> unifica cada prospecto sin duplicados con rastreo automático de GCLID y FBCLID —y si ya tienes web externa, también puedes conectar solo el ChatBot y CRM.</span>
                     </div>
                 </div>
             </div>
@@ -97,7 +97,7 @@
                     </div>
                     <div class="text-left">
                         <span class="font-black text-lg text-[#1A0B5E] block leading-none">WEBICÓNICA</span>
-                        <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-600">Flow • Chat & CRM</span>
+                        <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-600">CMS • Web, IA & CRM</span>
                     </div>
                 </a>
             </div>
