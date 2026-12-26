@@ -29,16 +29,18 @@ class ResolveTenant
                     $request->session()->forget('active_tenant_id');
                 }
 
-                if (!$activeTenant && !empty($user->tenant_id)) {
+                if (!$activeTenant && !empty($user->tenant_id) && $user->canAccessTenant((int) $user->tenant_id)) {
                     $activeTenant = Tenant::find($user->tenant_id);
                 }
 
-                if (!$activeTenant) {
+                if (!$activeTenant && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
                     $activeTenant = $user->accessibleTenants()->first();
                 }
 
                 if ($activeTenant) {
                     TenantContext::set($activeTenant);
+                } else {
+                    TenantContext::clear();
                 }
             }
 

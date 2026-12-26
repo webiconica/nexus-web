@@ -13,8 +13,20 @@ class EnsureTenantPlanFeature
     {
         $tenant = TenantContext::current();
 
+        if (!$tenant) {
+            $message = 'Selecciona o crea un sitio activo para usar esta función.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['error' => $message], 403);
+            }
+
+            return redirect()
+                ->route('admin.sites.index')
+                ->with('error', $message);
+        }
+
         // Super Admin en Tenant #1 o cuentas internas pasan siempre
-        if (!$tenant || $tenant->id === 1 || $tenant->hasPlanFeature($feature)) {
+        if ($tenant->id === 1 || $tenant->hasPlanFeature($feature)) {
             return $next($request);
         }
 
