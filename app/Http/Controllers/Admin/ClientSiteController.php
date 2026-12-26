@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AiWalletService;
 use App\Services\BillingConfigService;
 use App\Services\CwpDomainService;
 use App\Services\TenantCloner;
@@ -64,7 +65,7 @@ class ClientSiteController extends Controller
         ));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AiWalletService $wallet): RedirectResponse
     {
         $user         = $request->user();
         $isSuperAdmin = $this->isSuperAdmin($user);
@@ -77,6 +78,11 @@ class ClientSiteController extends Controller
                 "Ya tienes {$maxDrafts} sitios en modo prueba. Publica (activa el plan de) uno de ellos para liberar un nuevo espacio."
             );
         }
+
+        // Determinar ANTES de crear si este es el primer sitio de la cuenta del cliente
+        $isFirstClientSite = !$isSuperAdmin
+            && empty($user->tenant_id)
+            && !$user->tenants()->exists();
 
         // Respaldo por si el formulario actual aún no envía plan_code
         if (!$request->filled('plan_code')) {
@@ -135,6 +141,7 @@ class ClientSiteController extends Controller
             $user,
             $sourceTenant,
             $isSuperAdmin,
+            $isFirstClientSite,
             $planCode,
             $cycle
         ) {
@@ -150,7 +157,7 @@ class ClientSiteController extends Controller
                 'subscription_status'     => $isSuperAdmin ? 'active' : 'draft',
                 'subscription_ends_at'    => $isSuperAdmin ? ($cycle === 'annual' ? now()->addYear() : now()->addMonth()) : null,
                 'monthly_chat_limit'      => 1000,
-                'ai_credit_limit_mxn'     => $isSuperAdmin ? null : 0.00,
+                'ai_credit_limit_mxn'     => $isSuperAdmin ? null : ($isFirstClientSite ? 10.00 : 0.00),
                 'ai_unlimited'            => $isSuperAdmin,
                 'ai_included_balance_mxn' => 0,
                 'ai_topup_balance_mxn'    => 0,
@@ -186,16 +193,28 @@ class ClientSiteController extends Controller
             return $tenant;
         });
 
+        // Abonar $10.00 MXN de bienvenida únicamente al primer sitio de prueba del cliente
+        $trialGranted = false;
+        if ($isFirstClientSite) {
+            $tx = $wallet->grantTrial($newTenant, 10.00);
+            $trialGranted = $tx !== null;
+
+            if (method_exists(AiWalletService::class, 'forgetStatusCache')) {
+                AiWalletService::forgetStatusCache($newTenant->id);
+            }
+        }
+
         // Cambiar automáticamente el contexto de sesión al nuevo sitio
         $request->session()->put('active_tenant_id', $newTenant->id);
         TenantContext::set($newTenant);
 
         $targetRoute = $newTenant->crm_only_mode ? 'admin.crm.index' : 'admin.settings.index';
         $planName    = (string) ($plan['name'] ?? $planCode);
+        $trialNote   = $trialGranted ? ' Además, abonamos $10.00 MXN de saldo IA de bienvenida para que pruebes el asistente.' : '';
 
         $message = $sourceTenant
-            ? "Sitio de prueba «{$newTenant->name}» duplicado desde «{$sourceTenant->name}» ({$planName}). Cuando esté listo, activa tu plan en Suscripción & Facturas para conectar tu dominio."
-            : "Sitio de prueba «{$newTenant->name}» creado ({$planName}). Personalízalo y, cuando quieras publicarlo con tu dominio propio, activa tu plan en Suscripción & Facturas.";
+            ? "Sitio de prueba «{$newTenant->name}» duplicado desde «{$sourceTenant->name}» ({$planName}).{$trialNote} Cuando esté listo, activa tu plan en Suscripción & Facturas para conectar tu dominio."
+            : "Sitio de prueba «{$newTenant->name}» creado ({$planName}).{$trialNote} Personalízalo y, cuando quieras publicarlo con tu dominio propio, activa tu plan en Suscripción & Facturas.";
 
         return redirect()
             ->route($targetRoute)
