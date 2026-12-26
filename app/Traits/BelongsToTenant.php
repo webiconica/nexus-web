@@ -14,14 +14,28 @@ trait BelongsToTenant
     {
         static::creating(function (Model $model) {
             if (empty($model->tenant_id)) {
-                $model->tenant_id = TenantContext::id();
+                $tenantId = TenantContext::id();
+                if ($tenantId !== null) {
+                    $model->tenant_id = $tenantId;
+                }
             }
         });
 
         static::addGlobalScope('tenant', function (Builder $builder) {
-            // Permitir que un Super Admin consulte sin filtro cuando use ->withoutGlobalScope('tenant')
+            // Permitir consultas globales en CLI o cuando se use ->withoutGlobalScope('tenant')
+            if (app()->runningInConsole()) {
+                return;
+            }
+
             $tenantId = TenantContext::id();
-            $builder->where($builder->getModel()->getTable() . '.tenant_id', $tenantId);
+            $column   = $builder->getModel()->getTable() . '.tenant_id';
+
+            if ($tenantId === null) {
+                $builder->whereRaw('1 = 0');
+                return;
+            }
+
+            $builder->where($column, $tenantId);
         });
     }
 
