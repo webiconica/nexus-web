@@ -39,20 +39,36 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($products as $product)
+                        @php
+                            $galleryList = $product->resolvedGallery();
+                            $coverUrl    = $galleryList[0] ?? null;
+                            $variantCfg  = $product->normalizedVariants();
+                            $groupsCount = count($variantCfg['groups']);
+                        @endphp
                         <tr>
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3">
-                                    @if($product->image)
-                                        <img src="{{ $product->image }}" class="w-11 h-11 rounded-lg object-cover border border-slate-200">
+                                    @if($coverUrl)
+                                        <img src="{{ $coverUrl }}" class="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0">
                                     @else
-                                        <div class="w-11 h-11 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400">
+                                        <div class="w-11 h-11 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
                                             <i class="fa-solid fa-box"></i>
                                         </div>
                                     @endif
                                     <div>
-                                        <div class="font-bold text-slate-900">{{ $product->name }}</div>
+                                        <div class="font-bold text-slate-900 flex items-center gap-2">
+                                            <span>{{ $product->name }}</span>
+                                            @if($groupsCount > 0)
+                                                <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                                                    {{ $groupsCount }} {{ $groupsCount === 1 ? 'variación' : 'variaciones' }}
+                                                </span>
+                                            @endif
+                                        </div>
                                         <div class="text-[11px] text-slate-400">
                                             {{ $product->sku ? 'SKU: ' . $product->sku . ' · ' : '' }}/{{ $product->slug }}
+                                            @if(count($galleryList) > 1)
+                                                · {{ count($galleryList) }} fotos
+                                            @endif
                                         </div>
                                     </div>
                                 </div>

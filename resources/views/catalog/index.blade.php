@@ -1,10 +1,10 @@
 @extends('layouts.web')
 
 @section('content')
-<div class="bg-gray-50/60 min-h-screen py-14">
+<div x-data class="bg-gray-50/60 min-h-screen py-14">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
 
-        <!-- Encabezado y Buscador -->
+        {{-- Encabezado y Buscador --}}
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
                 <span class="text-xs font-bold uppercase tracking-widest text-brandLight">
@@ -19,8 +19,16 @@
             </div>
 
             <form method="GET" action="{{ url($basePrefix) }}" class="flex gap-2 w-full md:w-96">
-                <input type="text" name="q" value="{{ request('q') }}" placeholder="Buscar producto o SKU..."
-                       class="flex-1 px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-sm focus:outline-none focus:border-brandLight">
+                <div class="relative flex-1">
+                    <input type="text" name="q" value="{{ request('q') }}" placeholder="Buscar producto o SKU..."
+                           class="w-full px-4 py-2.5 pr-9 rounded-xl border border-gray-300 bg-white text-sm focus:outline-none focus:border-brandLight">
+                    @if(request()->filled('q'))
+                        <a href="{{ url($basePrefix) }}" title="Limpiar búsqueda"
+                           class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs font-bold">
+                            ✕
+                        </a>
+                    @endif
+                </div>
                 <button type="submit" class="px-5 py-2.5 rounded-xl bg-brandDark hover:bg-brandLight text-white text-xs font-bold transition">
                     <i class="fa-solid fa-magnifying-glass"></i>
                 </button>
@@ -28,7 +36,7 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <!-- Filtro de Categorías -->
+            {{-- Filtro de Categorías --}}
             <aside class="lg:col-span-3 bg-white p-5 rounded-2xl border border-gray-200 shadow-sm space-y-2">
                 <h2 class="text-xs font-black uppercase tracking-wider text-gray-400 px-2 pb-2 border-b border-gray-100">
                     Categorías
@@ -59,14 +67,16 @@
                 @endforeach
             </aside>
 
-            <!-- Grilla de Productos -->
+            {{-- Grilla de Productos --}}
             <div class="lg:col-span-9">
                 @if($products->isNotEmpty())
                     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
                         @foreach($products as $product)
                             @php
-                                $productUrl = url($basePrefix . '/' . $product->slug);
-                                $coverImage = $product->image ?: ($product->gallery[0] ?? null);
+                                $productUrl  = url($basePrefix . '/' . $product->slug);
+                                $galleryList = $product->resolvedGallery();
+                                $coverImage  = $galleryList[0] ?? null;
+                                $hasVariants = $product->hasVariants();
                             @endphp
                             <article class="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-lg transition flex flex-col group">
                                 <a href="{{ $productUrl }}" class="block aspect-square bg-gray-100 overflow-hidden relative">
@@ -80,8 +90,14 @@
                                     @endif
 
                                     @if($product->is_featured)
-                                        <span class="absolute top-3 left-3 bg-brandDark text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">
+                                        <span class="absolute top-3 left-3 bg-brandDark text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-xs">
                                             Destacado
+                                        </span>
+                                    @endif
+
+                                    @if($hasVariants)
+                                        <span class="absolute bottom-3 left-3 bg-white/90 backdrop-blur-xs text-gray-800 text-[10px] font-bold px-2.5 py-1 rounded-full shadow-xs">
+                                            <i class="fa-solid fa-sliders mr-1 text-brandLight"></i> Múltiples opciones
                                         </span>
                                     @endif
                                 </a>
@@ -108,7 +124,7 @@
                                             {{ $product->formattedPrice() }}
                                         </span>
 
-                                        @if(empty($product->variants))
+                                        @if(!$hasVariants)
                                             <button type="button"
                                                     @click="$dispatch('add-to-cart', {
                                                         id: {{ $product->id }},
@@ -120,12 +136,12 @@
                                                         selectedVariants: {},
                                                         qty: 1
                                                     })"
-                                                    class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                                                    class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition whitespace-nowrap">
                                                 <i class="fa-solid fa-cart-plus mr-1"></i> Agregar
                                             </button>
                                         @else
                                             <a href="{{ $productUrl }}"
-                                               class="px-3 py-2 rounded-xl bg-brandDark hover:bg-brandLight text-white text-xs font-bold transition">
+                                               class="px-3 py-2 rounded-xl bg-brandDark hover:bg-brandLight text-white text-xs font-bold transition whitespace-nowrap">
                                                 Elegir opciones
                                             </a>
                                         @endif

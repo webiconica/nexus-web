@@ -121,16 +121,39 @@ class ProductController extends Controller
             'description'       => 'nullable|string',
             'specifications'    => 'nullable|string',
             'variants'          => 'nullable|string',
-            'image'             => 'nullable|string|max:255',
+            'image'             => 'nullable|string|max:500',
             'gallery'           => 'nullable|string',
             'datasheet_file'    => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:8192',
             'meta_title'        => 'nullable|string|max:160',
             'meta_description'  => 'nullable|string|max:255',
         ]);
 
-        $specs    = $this->decodeJsonArray($request->input('specifications'));
-        $variants = $this->decodeJsonArray($request->input('variants'));
-        $gallery  = $this->decodeJsonArray($request->input('gallery'));
+        $specs       = $this->decodeJsonArray($request->input('specifications'));
+        $rawVariants = $this->decodeJsonArray($request->input('variants'));
+        $rawGallery  = $this->decodeJsonArray($request->input('gallery'));
+
+        // Limpiar y deduplicar galería y portada
+        $gallery = [];
+        foreach ($rawGallery as $url) {
+            if (is_string($url)) {
+                $clean = trim($url);
+                if ($clean !== '' && !in_array($clean, $gallery, true)) {
+                    $gallery[] = $clean;
+                }
+            }
+        }
+
+        $coverImage = trim((string) ($validated['image'] ?? ''));
+        if ($coverImage !== '') {
+            // Asegurar que la portada esté al principio de la galería
+            $gallery = array_values(array_filter($gallery, fn ($u) => $u !== $coverImage));
+            array_unshift($gallery, $coverImage);
+        } else {
+            $coverImage = $gallery[0] ?? '';
+        }
+
+        // Normalizar esquema flexible de variantes
+        $variants = $this->normalizeVariants($rawVariants);
 
         // Subir y guardar ficha técnica en carpeta aislada del tenant
         $datasheetPath = $product?->datasheet_path;
@@ -151,15 +174,162 @@ class ProductController extends Controller
             'currency'          => strtoupper($validated['currency'] ?? 'MXN'),
             'short_description' => $validated['short_description'] ?? null,
             'description'       => $validated['description'] ?? null,
-            'specifications'    => array_values(array_filter($specs, fn ($row) => is_array($row) && (!empty($row['label']) || !empty($row['value'])))),
-            'variants'          => array_values(array_filter($variants, fn ($row) => is_array($row) && !empty($row['name']))),
-            'image'             => !empty($validated['image']) ? $validated['image'] : ($gallery[0] ?? null),
-            'gallery'           => array_values(array_filter($gallery)),
+            'specifications'    => array_values(array_filter($specs, fn ($row) => is_array($row) && (!empty(trim((string) ($row['label'] ?? ''))) || !empty(trim((string) ($row['value'] ?? '')))))),
+            'variants'          => $variants,
+            'image'             => $coverImage !== '' ? $coverImage : null,
+            'gallery'           => $gallery,
             'datasheet_path'    => $datasheetPath,
             'is_featured'       => $request->boolean('is_featured'),
             'is_active'         => $request->boolean('is_active'),
             'meta_title'        => $validated['meta_title'] ?? null,
             'meta_description'  => $validated['meta_description'] ?? null,
+        ];
+    }
+
+    protected function normalizeVariants(array $raw): array
+    {
+        if (empty($raw)) {
+            return [];
+        }
+
+        $sourceGroups = [];
+        $sourceCombos = [];
+
+        if (array_key_exists('groups', $raw) || array_key_exists('combinations', $raw)) {
+            $sourceGroups = is_array($raw['groups'] ?? null) ? $raw['groups'] : [];
+            $sourceCombos = is_array($raw['combinations'] ?? null) ? $raw['combinations'] : [];
+        } else {
+            // Compatibilidad con formato antiguo [{ name, options }]
+            foreach ($raw as $legacy) {
+                if (!is_array($legacy) || empty($legacy['name'])) {
+                    continue;
+                }
+                $sourceGroups[] = [
+                    'name'     => $legacy['name'],
+                    'required' => true,
+                    'values'   => array_map(fn ($opt) => [
+                        'label'      => (string) $opt,
+                        'price_type' => 'none',
+                        'price'      => null,
+                        'sku'        => '',
+                        'image'      => '',
+                        'available'  => true,
+                    ], is_array($legacy['options'] ?? null) ? $legacy['options'] : []),
+                ];
+            }
+        }
+
+        $groups = [];
+        foreach ($sourceGroups as $group) {
+            if (!is_array($group)) {
+                continue;
+            }
+            $name = trim((string) ($group['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $values = [];
+            $seenLabels = [];
+            foreach (($group['values'] ?? []) as $val) {
+                if (!is_array($val)) {
+                    continue;
+                }
+                $label = trim((string) ($val['label'] ?? ''));
+                if ($label === '') {
+                    continue;
+                }
+
+                $lowerKey = mb_strtolower($label);
+                if (isset($seenLabels[$lowerKey])) {
+                    continue;
+                }
+                $seenLabels[$lowerKey] = true;
+
+                $priceType = in_array(($val['price_type'] ?? 'none'), ['none', 'fixed', 'delta', 'quote'], true)
+                    ? $val['price_type']
+                    : 'none';
+
+                $rawPrice = $val['price'] ?? null;
+                $price = ($priceType === 'fixed' || $priceType === 'delta') && $rawPrice !== null && $rawPrice !== '' && is_numeric($rawPrice)
+                    ? round((float) $rawPrice, 2)
+                    : null;
+
+                $values[] = [
+                    'label'      => $label,
+                    'price_type' => $priceType,
+                    'price'      => $price,
+                    'sku'        => trim((string) ($val['sku'] ?? '')),
+                    'image'      => trim((string) ($val['image'] ?? '')),
+                    'available'  => array_key_exists('available', $val) ? (bool) $val['available'] : true,
+                ];
+            }
+
+            if (!empty($values)) {
+                $groups[] = [
+                    'name'     => $name,
+                    'required' => array_key_exists('required', $group) ? (bool) $group['required'] : true,
+                    'values'   => $values,
+                ];
+            }
+        }
+
+        if (empty($groups)) {
+            return [];
+        }
+
+        // Indexar etiquetas válidas por grupo para depurar combinaciones huérfanas
+        $validMap = [];
+        foreach ($groups as $g) {
+            $validMap[$g['name']] = array_map(fn ($v) => $v['label'], $g['values']);
+        }
+
+        $combinations = [];
+        foreach ($sourceCombos as $combo) {
+            if (!is_array($combo) || empty($combo['match']) || !is_array($combo['match'])) {
+                continue;
+            }
+
+            $match = [];
+            $isValid = true;
+            foreach ($combo['match'] as $gk => $gv) {
+                $k = trim((string) $gk);
+                $v = trim((string) $gv);
+                if (!isset($validMap[$k]) || !in_array($v, $validMap[$k], true)) {
+                    $isValid = false;
+                    break;
+                }
+                $match[$k] = $v;
+            }
+
+            if (!$isValid || empty($match)) {
+                continue;
+            }
+
+            $rawPrice  = $combo['price'] ?? null;
+            $price     = ($rawPrice !== null && $rawPrice !== '' && is_numeric($rawPrice)) ? round((float) $rawPrice, 2) : null;
+            $sku       = trim((string) ($combo['sku'] ?? ''));
+            $image     = trim((string) ($combo['image'] ?? ''));
+            $available = array_key_exists('available', $combo) ? (bool) $combo['available'] : true;
+
+            // Solo conservar combinaciones que aportan algún dato o regla específica
+            if ($price === null && $sku === '' && $image === '' && $available === true) {
+                continue;
+            }
+
+            $combinations[] = [
+                'match'     => $match,
+                'price'     => $price,
+                'sku'       => $sku,
+                'image'     => $image,
+                'available' => $available,
+            ];
+        }
+
+        return [
+            'version'      => 2,
+            'groups'       => $groups,
+            'combinations' => $combinations,
         ];
     }
 

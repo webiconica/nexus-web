@@ -16,8 +16,8 @@
      @open-cart.window="isOpen = true"
      class="relative z-[90]">
 
-    <!-- Botón flotante (solo visible cuando hay al menos 1 producto) -->
-    <button type="button" x-show="totalQty > 0" x-transition
+    {{-- Botón flotante (solo visible cuando hay al menos 1 producto) --}}
+    <button type="button" x-show="totalQty > 0" style="display: none;" x-transition
             @click="isOpen = true"
             class="fixed bottom-24 right-6 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 rounded-full shadow-2xl flex items-center gap-2 font-bold text-sm transition">
         <i class="fa-solid fa-cart-shopping"></i>
@@ -25,11 +25,11 @@
         <span x-text="totalQty" class="bg-white text-emerald-700 text-xs font-black px-2 py-0.5 rounded-full"></span>
     </button>
 
-    <!-- Backdrop -->
+    {{-- Backdrop --}}
     <div x-show="isOpen" style="display: none;" @click="isOpen = false"
          class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"></div>
 
-    <!-- Panel Lateral (Drawer) -->
+    {{-- Panel Lateral (Drawer) --}}
     <aside x-show="isOpen" style="display: none;"
            x-transition:enter="transition ease-out duration-250"
            x-transition:enter-start="translate-x-full"
@@ -39,7 +39,7 @@
            x-transition:leave-end="translate-x-full"
            class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl flex flex-col">
 
-        <!-- Cabecera -->
+        {{-- Cabecera --}}
         <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
             <div>
                 <h3 class="font-black text-brandDark text-base">Tu Pedido / Cotización</h3>
@@ -48,7 +48,7 @@
             <button type="button" @click="isOpen = false" class="text-gray-400 hover:text-gray-700 text-xl font-bold px-2">×</button>
         </div>
 
-        <!-- Lista de Productos -->
+        {{-- Lista de Productos --}}
         <div class="flex-1 overflow-y-auto p-6 space-y-4">
             <template x-if="items.length === 0">
                 <div class="text-center py-12 text-gray-400 text-sm">
@@ -85,18 +85,23 @@
                                 <span x-text="item.qty" class="px-2 text-xs font-bold"></span>
                                 <button type="button" @click="updateQty(idx, 1)" class="px-2 py-0.5 text-xs font-bold text-gray-600">+</button>
                             </div>
-                            <span class="text-xs font-black text-brandDark" x-text="formatLinePrice(item)"></span>
+                            <div class="text-right">
+                                <span class="text-xs font-black text-brandDark block" x-text="formatLinePrice(item)"></span>
+                                <span x-show="item.qty > 1 && item.price !== null && item.price !== ''"
+                                      class="text-[10px] text-gray-400 block"
+                                      x-text="formatCurrency(item.price, item.currency) + ' c/u'"></span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </template>
         </div>
 
-        <!-- Formulario de Contacto + Botón WhatsApp -->
+        {{-- Formulario de Contacto + Botón WhatsApp --}}
         <form @submit.prevent="submitOrder()" class="p-6 border-t border-gray-200 bg-gray-50 space-y-3">
             <div class="flex justify-between items-center text-sm font-black text-gray-900 pb-1">
                 <span>Subtotal estimado</span>
-                <span x-text="hasUnpricedItems ? 'Por cotizar' : formatCurrency(subtotal)"></span>
+                <span x-text="formattedSubtotal"></span>
             </div>
 
             <input type="text" x-model="customer.name" required placeholder="Tu nombre completo *"
@@ -137,9 +142,8 @@ function catalogCartDrawer(config) {
 
         save() {
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(this.items)); 
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(this.items));
                 window.dispatchEvent(new CustomEvent('cart-updated', { detail: { totalQty: this.totalQty } }));
-
             } catch (e) {}
         },
 
@@ -150,17 +154,45 @@ function catalogCartDrawer(config) {
         get subtotal() {
             return this.items.reduce((sum, i) => {
                 const p = Number(i.price);
-                return sum + (isFinite(p) && i.price !== null ? p * (Number(i.qty) || 1) : 0);
+                return sum + (i.price !== null && i.price !== undefined && i.price !== '' && isFinite(p) ? p * (Number(i.qty) || 1) : 0);
             }, 0);
+        },
+
+        get primaryCurrency() {
+            return this.items[0]?.currency || 'MXN';
         },
 
         get hasUnpricedItems() {
             return this.items.some(i => i.price === null || i.price === undefined || i.price === '');
         },
 
+        get hasPricedItems() {
+            return this.items.some(i => i.price !== null && i.price !== undefined && i.price !== '' && isFinite(Number(i.price)));
+        },
+
+        get formattedSubtotal() {
+            if (this.hasUnpricedItems && !this.hasPricedItems) return 'Por cotizar';
+            if (this.hasUnpricedItems && this.hasPricedItems) {
+                return this.formatCurrency(this.subtotal, this.primaryCurrency) + ' + por cotizar';
+            }
+            return this.formatCurrency(this.subtotal, this.primaryCurrency);
+        },
+
+        normalizeVariantKey(id, variants, price, sku) {
+            const sorted = {};
+            Object.keys(variants || {}).sort().forEach(k => {
+                sorted[k] = variants[k];
+            });
+            return `${id}|${JSON.stringify(sorted)}|${price ?? 'quote'}|${sku || ''}`;
+        },
+
         addItem(item) {
-            const variants = item.selectedVariants || {};
-            const key = item.id + '|' + JSON.stringify(variants);
+            const variants = (item.selectedVariants && typeof item.selectedVariants === 'object') ? item.selectedVariants : {};
+            const normalizedPrice = (item.price !== null && item.price !== undefined && item.price !== '' && isFinite(Number(item.price)))
+                ? Number(item.price)
+                : null;
+            const sku = String(item.sku || '').trim();
+            const key = this.normalizeVariantKey(item.id, variants, normalizedPrice, sku);
             const existing = this.items.find(i => i.key === key);
 
             if (existing) {
@@ -170,8 +202,8 @@ function catalogCartDrawer(config) {
                     key,
                     id: item.id,
                     name: item.name,
-                    sku: item.sku || '',
-                    price: item.price ?? null,
+                    sku,
+                    price: normalizedPrice,
                     currency: item.currency || 'MXN',
                     image: item.image || '',
                     selectedVariants: variants,
@@ -200,13 +232,14 @@ function catalogCartDrawer(config) {
             return Object.entries(obj).map(([k, v]) => `${k}: ${v}`).join(' · ');
         },
 
-        formatCurrency(val) {
-            return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(val || 0);
+        formatCurrency(val, currency = 'MXN') {
+            const cur = currency || 'MXN';
+            return new Intl.NumberFormat('es-MX', { style: 'currency', currency: cur }).format(val || 0) + ' ' + cur;
         },
 
         formatLinePrice(item) {
             if (item.price === null || item.price === undefined || item.price === '') return 'A cotizar';
-            return this.formatCurrency(Number(item.price) * (Number(item.qty) || 1));
+            return this.formatCurrency(Number(item.price) * (Number(item.qty) || 1), item.currency);
         },
 
         buildWhatsappText() {
@@ -219,7 +252,7 @@ function catalogCartDrawer(config) {
             });
 
             lines.push('');
-            lines.push(`*Subtotal estimado:* ${this.hasUnpricedItems ? 'Por cotizar' : this.formatCurrency(this.subtotal)}`);
+            lines.push(`*Subtotal estimado:* ${this.formattedSubtotal}`);
             lines.push(`*Nombre:* ${this.customer.name}`);
             lines.push(`*WhatsApp:* ${this.customer.phone}`);
             if (this.customer.notes.trim()) {
@@ -252,8 +285,8 @@ function catalogCartDrawer(config) {
                         nombre: this.customer.name,
                         telefono: this.customer.phone,
                         notas: this.customer.notes,
-                        subtotal: this.hasUnpricedItems ? 'A cotizar' : this.formatCurrency(this.subtotal),
-                        productos: this.items.map(i => `${i.name} x${i.qty}${this.formatVariants(i.selectedVariants) ? ' (' + this.formatVariants(i.selectedVariants) + ')' : ''}`).join(' | '),
+                        subtotal: this.formattedSubtotal,
+                        productos: this.items.map(i => `${i.name}${i.sku ? ' [' + i.sku + ']' : ''} x${i.qty}${this.formatVariants(i.selectedVariants) ? ' (' + this.formatVariants(i.selectedVariants) + ')' : ''} - ${this.formatLinePrice(i)}`).join(' | '),
                     },
                     tracking,
                     gclid: tracking.gclid || null,

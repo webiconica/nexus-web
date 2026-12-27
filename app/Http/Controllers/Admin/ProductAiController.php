@@ -60,8 +60,13 @@ REGLAS ESTRICTAS:
 2. Genera `short_description` persuasivo (máximo 2 líneas).
 3. Genera `description` en HTML limpio (párrafos cortos y lista de beneficios, sin etiquetas html/body/head).
 4. En `specifications`, coloca pares `{ "label": "...", "value": "..." }` con las especificaciones técnicas encontradas.
-5. En `variants`, agrega opciones SOLO si el producto tiene tallas, colores, capacidades o presentaciones distintas; si no aplica, devuelve un arreglo vacío `[]`.
-6. Si no se indica precio numérico, devuelve `suggested_price` en `null`.
+5. En `variant_groups`, agrega grupos SOLO si el producto tiene tallas, tamaños, colores, capacidades, materiales o presentaciones distintas; si no aplica, devuelve `[]`.
+   - Para cada opción dentro de `values`, define `price_type`:
+     * `"none"` si no cambia el precio base.
+     * `"fixed"` si esa opción tiene su propio precio exacto (ej. Chico $450, Grande $690) y pon el número en `price`.
+     * `"delta"` si esa opción suma o resta un cargo extra sobre el precio base (ej. Acabado dorado +$80 -> `price: 80`).
+     * `"quote"` si esa opción se indica como "a cotizar".
+6. Si no se indica precio base numérico, devuelve `suggested_price` en `null`.
 EOT;
 
         $schema = [
@@ -85,22 +90,32 @@ EOT;
                         'required' => ['label', 'value'],
                     ],
                 ],
-                'variants' => [
+                'variant_groups' => [
                     'type'  => 'ARRAY',
                     'items' => [
                         'type'       => 'OBJECT',
                         'properties' => [
-                            'name'    => ['type' => 'STRING'],
-                            'options' => [
+                            'name'     => ['type' => 'STRING'],
+                            'required' => ['type' => 'BOOLEAN'],
+                            'values'   => [
                                 'type'  => 'ARRAY',
-                                'items' => ['type' => 'STRING'],
+                                'items' => [
+                                    'type'       => 'OBJECT',
+                                    'properties' => [
+                                        'label'      => ['type' => 'STRING'],
+                                        'price_type' => ['type' => 'STRING'],
+                                        'price'      => ['type' => 'NUMBER', 'nullable' => true],
+                                        'sku'        => ['type' => 'STRING', 'nullable' => true],
+                                    ],
+                                    'required' => ['label', 'price_type'],
+                                ],
                             ],
                         ],
-                        'required' => ['name', 'options'],
+                        'required' => ['name', 'values'],
                     ],
                 ],
             ],
-            'required' => ['name', 'short_description', 'description', 'specifications', 'variants'],
+            'required' => ['name', 'short_description', 'description', 'specifications', 'variant_groups'],
         ];
 
         try {
