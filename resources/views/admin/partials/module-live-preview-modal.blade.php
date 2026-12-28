@@ -283,10 +283,10 @@ function moduleLivePreviewModal() {
 
         escapeAttr(str) {
             return String(str || '')
-                .replace(/&/g, '&')
-                .replace(/"/g, '"')
-                .replace(/</g, '<')
-                .replace(/>/g, '>');
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
         },
 
         getCurrentHtml() {
@@ -332,9 +332,6 @@ tailwind.config = {
 };
 <\/script>`;
 
-const safeDesignSystem = designSystem;
-
-
             return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -346,7 +343,7 @@ const safeDesignSystem = designSystem;
     ${fallbackFont}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"><\/script>
-    ${safeDesignSystem}
+    ${designSystem}
     ${fallbackTwConfig}
     <style>
         [x-cloak] { display: none !important; }
@@ -397,7 +394,7 @@ const safeDesignSystem = designSystem;
     <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"><\/script>
     <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/focus@3.x.x/dist/cdn.min.js"><\/script>
     <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/mask@3.x.x/dist/cdn.min.js"><\/script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"><\/script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/alpinejs@3.x.x/dist/cdn.min.js"><\/script>
 </head>
 <body x-data="appState"
       @preview-toast.window="showToast($event.detail)"

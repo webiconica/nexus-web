@@ -3,7 +3,7 @@
     $aiModels = class_exists(\App\Services\GeminiService::class)
         ? \App\Services\GeminiService::availableModels()
         : [];
-    $defaultModel = \App\Models\Setting::where('key', 'ai_default_model')->value('value') ?? 'gemini-2.5-flash';
+    $defaultModel = \App\Models\Setting::where('key', 'ai_default_model')->value('value') ?? 'gemini-3.8-flash';
 @endphp
 
 @if(! $aiEnabled)
@@ -11,7 +11,7 @@
          MODO CLÁSICO (IA APAGADA): CODEMIRROR + SECCIONES, DUPLICAR, DESHACER Y PROMPTS
          ========================================================================= -->
     <div x-data="classicModuleAssistant()"
-         @module-html-replaced.window="replaceSection($event.detail)"
+         x-on:module-html-replaced.window="replaceSection($event.detail)"
          class="space-y-3">
 
         <div class="flex flex-wrap justify-between items-center gap-2">
@@ -72,7 +72,7 @@
              class="bg-gray-50 border border-gray-200 rounded-2xl p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-xs text-gray-600">
-                    Cada etiqueta <code class="font-mono text-brandDark font-semibold"><section></code> detectada aparece aquí para duplicarla, ajustar con prompt externo o deshacer cambios.
+                    Cada etiqueta <code class="font-mono text-brandDark font-semibold">&lt;section&gt;</code> detectada aparece aquí para duplicarla, ajustar con prompt externo o deshacer cambios.
                 </p>
                 <div class="flex items-center gap-3 shrink-0">
                     <button type="button" x-show="globalHistory.length > 0" @click="undoLastGlobal()"
@@ -88,7 +88,7 @@
 
             <div x-show="sections.length === 0"
                  class="text-center py-8 px-4 text-xs text-gray-500 bg-white rounded-xl border border-dashed border-gray-300">
-                No se detectaron bloques <code class="font-mono"><section>...</section></code> todavía. Pega tu código en CodeMirror o usa <strong>Ajustar fragmento suelto</strong>.
+                No se detectaron bloques <code class="font-mono">&lt;section&gt;...&lt;/section&gt;</code> todavía. Pega tu código en CodeMirror o usa <strong>Ajustar fragmento suelto</strong>.
             </div>
 
             <div class="space-y-2" x-show="sections.length > 0">
@@ -146,26 +146,26 @@
             },
 
             previewClassicSection(idx) {
-              const list = this.sections.map((s, i) => ({
-                  title: s.title || `Sección #${i + 1}`,
-                  html: s.html || ''
-              }));
-              window.dispatchEvent(new CustomEvent('open-module-preview', {
-                  detail: { scope: 'single', index: idx, items: list }
-              }));
-          },
+                const list = this.sections.map((s, i) => ({
+                    title: s.title || `Sección #${i + 1}`,
+                    html: s.html || ''
+                }));
+                window.dispatchEvent(new CustomEvent('open-module-preview', {
+                    detail: { scope: 'single', index: idx, items: list }
+                }));
+            },
 
-          previewAllClassic() {
-              const raw = this.readFullHtml();
-              const parsed = this.parseSections(raw);
-              const list = parsed.map((s, i) => ({
-                  title: s.title || `Sección #${i + 1}`,
-                  html: s.html || ''
-              }));
-              window.dispatchEvent(new CustomEvent('open-module-preview', {
-                  detail: { scope: 'all', index: 0, items: list, rawHtml: raw }
-              }));
-          },
+            previewAllClassic() {
+                const raw = this.readFullHtml();
+                const parsed = this.parseSections(raw);
+                const list = parsed.map((s, i) => ({
+                    title: s.title || `Sección #${i + 1}`,
+                    html: s.html || ''
+                }));
+                window.dispatchEvent(new CustomEvent('open-module-preview', {
+                    detail: { scope: 'all', index: 0, items: list, rawHtml: raw }
+                }));
+            },
 
             readFullHtml() {
                 const { ta, cm } = this.getEditorEl();
@@ -318,7 +318,7 @@
          ========================================================================= -->
     <div x-data="modularPageBuilder('{{ $defaultModel }}')"
          @ai-full-page-generated.window="loadFullHtmlFromEvent($event.detail.html)"
-         @module-html-replaced.window="applyExternalModuleHtml($event.detail)"
+         x-on:module-html-replaced.window="applyExternalModuleHtml($event.detail)"
          @format-code-page.window="formatRawEditor()"
          class="space-y-4">
 
@@ -579,7 +579,7 @@
 
                         <div x-show="extractIconsFromModule(mod.html).length === 0"
                              class="text-xs text-emerald-800/80 bg-white p-3 rounded-xl border border-emerald-200">
-                            No se detectaron etiquetas <code class="font-mono"><i class="fa-..."></i></code> en este módulo. Si deseas reemplazar imágenes o eliminar elementos, usa <strong>Prompt de Ajuste</strong> o <strong>Ajustar con IA</strong>.
+                            No se detectaron etiquetas <code class="font-mono">&lt;i class="fa-..."&gt;&lt;/i&gt;</code> en este módulo. Si deseas reemplazar imágenes o eliminar elementos, usa <strong>Prompt de Ajuste</strong> o <strong>Ajustar con IA</strong>.
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5" x-show="extractIconsFromModule(mod.html).length > 0">
@@ -664,7 +664,7 @@
                                  :class="composeRefineInstruction(mod).length > 1500 ? 'text-rose-700 font-bold' : 'text-purple-700/80'">
                                 <span>
                                     <span x-show="composeRefineInstruction(mod).length <= 1500">Se añadirán las reglas de preservación seleccionadas abajo al enviar.</span>
-                                    <span x-show="composeRefineInstruction(mod).length > 1500">Aviso: la instrucción supera 1,500 car. (acórtala o usa el Archivo 5 / Prompt externo).</span>
+                                    <span x-show="composeRefineInstruction(mod).length > 1500">Aviso: la instrucción supera 1,500 car. (acórtala o usa el Prompt externo).</span>
                                 </span>
                                 <span class="font-mono" x-text="composeRefineInstruction(mod).length + ' / 1500 car.'"></span>
                             </div>
