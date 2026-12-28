@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\HelpChatController;
 use App\Http\Controllers\Admin\IntegrationSettingsController;
 use App\Http\Controllers\Admin\MediaController;
 use App\Http\Controllers\Admin\MenuController as AdminMenuController;
+use App\Http\Controllers\Admin\ModuleController;
 use App\Http\Controllers\Admin\PostCategoryController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
 use App\Http\Controllers\Admin\ProductAiController;
@@ -31,7 +32,7 @@ use App\Http\Controllers\PageController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SitemapController;
-use App\Http\Middleware\EnsureTenantPlanFeature;
+use App\Http\Middleware\EnsureModuleEnabled;
 use App\Models\Lead;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Http\Request;
@@ -60,20 +61,24 @@ Route::get('/robots.txt', [RobotsController::class, 'index'])->name('robots');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 
 // BLOG PÚBLICO
-Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
-Route::get('/blog/{slug}', [BlogController::class, 'show'])->name('blog.show');
+Route::middleware([EnsureModuleEnabled::class . ':blog'])->group(function () {
+    Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
+    Route::get('/blog/{slug}', [BlogController::class, 'show'])->name('blog.show');
+});
 
 // CATÁLOGO PÚBLICO (DOMINIO PROPIO)
-Route::get('/catalogo', [CatalogController::class, 'index'])->name('catalog.index');
-Route::get('/catalogo/categoria/{slug}', [CatalogController::class, 'category'])->name('catalog.category');
-Route::get('/catalogo/{slug}', [CatalogController::class, 'show'])->name('catalog.show');
+Route::middleware([EnsureModuleEnabled::class . ':catalog'])->group(function () {
+    Route::get('/catalogo', [CatalogController::class, 'index'])->name('catalog.index');
+    Route::get('/catalogo/categoria/{slug}', [CatalogController::class, 'category'])->name('catalog.category');
+    Route::get('/catalogo/{slug}', [CatalogController::class, 'show'])->name('catalog.show');
+});
 
 Route::get('/demo-blade', function () {
     return view('demo-video');
 });
 
 Route::post('/chatbot/message', [ChatbotController::class, 'sendMessage'])
-    ->middleware('throttle:15,1')
+    ->middleware(['throttle:15,1', EnsureModuleEnabled::class . ':chatbot'])
     ->name('chatbot.message');
 
 // SCRIPT EMBEBIBLE PARA SITIOS EXTERNOS
@@ -132,8 +137,8 @@ Route::middleware(['auth', 'verified', 'role:Super Admin|Admin'])->prefix('admin
     Route::delete('/menu/{menuItem}', [AdminMenuController::class, 'destroy'])->name('menu.destroy');
     Route::post('/menu/reorder', [AdminMenuController::class, 'reorder'])->name('menu.reorder');
 
-    // Blog: Categorías y Entradas (requiere Plan Comercial $999 o Plan IA)
-    Route::middleware([EnsureTenantPlanFeature::class . ':blog'])->group(function () {
+    // Blog: Categorías y Entradas (libre elección desde /admin/modulos)
+    Route::middleware([EnsureModuleEnabled::class . ':blog'])->group(function () {
         // Categorías siempre antes de posts
         Route::resource('posts/categorias', PostCategoryController::class)
             ->parameters(['categorias' => 'postCategory'])
@@ -144,8 +149,8 @@ Route::middleware(['auth', 'verified', 'role:Super Admin|Admin'])->prefix('admin
             ->except(['show']);
     });
 
-    // Catálogo: Extractor IA, Categorías y Productos (requiere Plan Comercial $999 o Plan IA)
-    Route::middleware([EnsureTenantPlanFeature::class . ':catalog'])->group(function () {
+    // Catálogo: Extractor IA, Categorías y Productos (libre elección desde /admin/modulos)
+    Route::middleware([EnsureModuleEnabled::class . ':catalog'])->group(function () {
         // Extractor IA y categorías siempre antes de productos/{product}
         Route::post('/productos/ia/extraer', [ProductAiController::class, 'extract'])
             ->name('products.ai.extract');
@@ -184,12 +189,14 @@ Route::middleware(['auth', 'verified', 'role:Super Admin|Admin'])->prefix('admin
     Route::get('/settings/google-fonts', [SettingController::class, 'googleFonts'])->name('settings.google-fonts');
 
     // Módulo Protagonista: CRM Omnicanal & Embudo
-    Route::get('/crm', [CrmController::class, 'index'])->name('crm.index');
-    Route::get('/crm/exportar-csv', [CrmController::class, 'exportCsv'])->name('crm.export');
-    Route::get('/crm/{lead}', [CrmController::class, 'show'])->name('crm.show');
-    Route::patch('/crm/{lead}/etapa', [CrmController::class, 'updateStage'])->name('crm.update-stage');
-    Route::post('/crm/{lead}/notas', [CrmController::class, 'storeNote'])->name('crm.store-note');
-    Route::post('/crm/{lead}/whatsapp', [CrmController::class, 'replyWhatsapp'])->name('crm.reply-whatsapp');
+    Route::middleware([EnsureModuleEnabled::class . ':crm'])->group(function () {
+        Route::get('/crm', [CrmController::class, 'index'])->name('crm.index');
+        Route::get('/crm/exportar-csv', [CrmController::class, 'exportCsv'])->name('crm.export');
+        Route::get('/crm/{lead}', [CrmController::class, 'show'])->name('crm.show');
+        Route::patch('/crm/{lead}/etapa', [CrmController::class, 'updateStage'])->name('crm.update-stage');
+        Route::post('/crm/{lead}/notas', [CrmController::class, 'storeNote'])->name('crm.store-note');
+        Route::post('/crm/{lead}/whatsapp', [CrmController::class, 'replyWhatsapp'])->name('crm.reply-whatsapp');
+    });
 
     // Centro de Integraciones: Widget JS, Webhook Entrada/Salida, Meta CAPI y Google Ads
     Route::get('/integraciones', [IntegrationSettingsController::class, 'index'])->name('integrations.index');
@@ -234,12 +241,24 @@ Route::middleware(['auth', 'verified', 'role:Super Admin|Admin'])->prefix('admin
     Route::post('/facturacion/manual/{plan}', [BillingController::class, 'requestManual'])->name('billing.manual-request');
     Route::post('/facturacion/portal', [BillingController::class, 'portal'])->name('billing.portal');
 
-    // Asistente IA de Ayuda del Panel (sin consumo de saldo del tenant)
+    // Asistente IA y Guías Contextuales del Panel (sin consumo de saldo del tenant)
     Route::post('/ayuda-chat', [HelpChatController::class, 'sendMessage'])
         ->middleware('throttle:20,1')
         ->name('help-chat.send');
 
-    // Manual de Uso del CMS
+    Route::get('/ayuda-guia/{slug}', [HelpChatController::class, 'showGuide'])
+        ->name('help-chat.guide');
+
+    // Gestor de Módulos y Tienda de Herramientas
+    Route::get('/modulos', [ModuleController::class, 'index'])->name('modules.index');
+    Route::patch('/modulos/{moduleKey}/toggle', [ModuleController::class, 'toggle'])->name('modules.toggle');
+
+    Route::middleware(['role:Super Admin'])->group(function () {
+        Route::patch('/modulos/{moduleKey}/licencia', [ModuleController::class, 'grantAddon'])
+            ->name('modules.grant');
+    });
+
+    // Manual de Uso del CMS (respaldo directo)
     Route::get('/manual', function () {
         return view('admin.manual.index');
     })->name('manual.index');
@@ -259,26 +278,31 @@ Route::prefix('s/{tenantSlug}')->name('tenant.preview.')->group(function () {
     Route::get('/robots.txt', [RobotsController::class, 'index'])->name('robots');
     Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 
-    Route::get('/blog', function (Request $request, string $tenantSlug) {
-        return app(BlogController::class)->index($request);
-    })->name('blog.index');
+    // Blog en vista previa (/s/{tenantSlug}/blog)
+    Route::middleware([EnsureModuleEnabled::class . ':blog'])->group(function () {
+        Route::get('/blog', function (Request $request, string $tenantSlug) {
+            return app(BlogController::class)->index($request);
+        })->name('blog.index');
 
-    Route::get('/blog/{slug}', function (string $tenantSlug, string $slug) {
-        return app(BlogController::class)->show($slug);
-    })->name('blog.show');
+        Route::get('/blog/{slug}', function (string $tenantSlug, string $slug) {
+            return app(BlogController::class)->show($slug);
+        })->name('blog.show');
+    });
 
     // Catálogo en vista previa (/s/{tenantSlug}/catalogo)
-    Route::get('/catalogo', function (Request $request, string $tenantSlug) {
-        return app(CatalogController::class)->index($request);
-    })->name('catalog.index');
+    Route::middleware([EnsureModuleEnabled::class . ':catalog'])->group(function () {
+        Route::get('/catalogo', function (Request $request, string $tenantSlug) {
+            return app(CatalogController::class)->index($request);
+        })->name('catalog.index');
 
-    Route::get('/catalogo/categoria/{slug}', function (Request $request, string $tenantSlug, string $slug) {
-        return app(CatalogController::class)->category($request, $slug);
-    })->name('catalog.category');
+        Route::get('/catalogo/categoria/{slug}', function (Request $request, string $tenantSlug, string $slug) {
+            return app(CatalogController::class)->category($request, $slug);
+        })->name('catalog.category');
 
-    Route::get('/catalogo/{slug}', function (Request $request, string $tenantSlug, string $slug) {
-        return app(CatalogController::class)->show($request, $slug);
-    })->name('catalog.show');
+        Route::get('/catalogo/{slug}', function (Request $request, string $tenantSlug, string $slug) {
+            return app(CatalogController::class)->show($request, $slug);
+        })->name('catalog.show');
+    });
 
     Route::get('/{slug}', function (string $tenantSlug, string $slug) {
         return app(PageController::class)->show($slug);

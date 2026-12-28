@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
+use App\Services\ModuleManager;
+use Illuminate\Support\Facades\Blade;
+
 use App\Services\AiWalletService;
 
 class AppServiceProvider extends ServiceProvider
@@ -26,7 +29,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-
+        Blade::if('module', function (string $moduleKey) {
+            return ModuleManager::isEnabled($moduleKey);
+        });
+        
         // Dentro de boot():
         View::composer('layouts.app', function ($view) {
             $tenant = TenantContext::current();

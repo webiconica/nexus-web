@@ -175,36 +175,113 @@ class SettingController extends Controller
     /**
      * Genera la paleta de colores y tipografía con IA según el giro o descripción del negocio.
      */
+    /**
+     * Genera la paleta de colores y pareja tipográfica con IA.
+     * Soporta análisis visual del logotipo (recién subido en base64 o guardado en storage) + giro de negocio.
+     */
     public function generateTheme(Request $request, GeminiService $gemini)
     {
-        $contexto = trim((string) $request->input('contexto', ''));
-
-        if ($contexto === '') {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Por favor selecciona o describe el giro de tu negocio.',
-            ], 422);
-        }
-
         if (!$gemini->isEnabled()) {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'El motor de IA está desactivado o no hay una API Key disponible.',
-            ], 400);
+                'message' => 'La Inteligencia Artificial está desactivada o falta configurar la API Key.'
+            ], 403);
         }
 
+        $contexto   = trim((string) $request->input('contexto', ''));
+        $useLogo    = $request->boolean('use_logo');
+        $logoBase64 = trim((string) $request->input('logo_base64', ''));
+        $logoMime   = strtolower(trim((string) $request->input('logo_mime', '')));
+
+        $extraParts    = [];
+        $svgHint       = '';
+        $logoAnalyzed  = false;
+        $allowedMimes  = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+        if ($useLogo) {
+            // 1. Prioridad: imagen recién seleccionada en el navegador (antes de guardar)
+            if ($logoBase64 !== '' && $logoMime !== '') {
+                if ($logoMime === 'image/jpg') {
+                    $logoMime = 'image/jpeg';
+                }
+
+                if (in_array($logoMime, $allowedMimes, true) && strlen($logoBase64) <= 6_000_000) {
+                    $extraParts[] = [
+                        'inlineData' => [
+                            'mimeType' => $logoMime,
+                            'data'     => $logoBase64,
+                        ],
+                    ];
+                    $logoAnalyzed = true;
+                } elseif ($logoMime === 'image/svg+xml') {
+                    $decodedSvg = base64_decode($logoBase64, true);
+                    if ($decodedSvg !== false) {
+                        $svgHint = "\nCÓDIGO SVG DEL LOGOTIPO (extrae sus colores y estilo visual):\n" . mb_substr($decodedSvg, 0, 6000);
+                        $logoAnalyzed = true;
+                    }
+                }
+            } else {
+                // 2. Respaldo: logotipo ya guardado en storage del tenant actual
+                $savedLogoPath = Setting::where('key', 'header_logo')->value('value');
+
+                if ($savedLogoPath && Storage::disk('public')->exists($savedLogoPath)) {
+                    $fullPath = Storage::disk('public')->path($savedLogoPath);
+                    $detectedMime = strtolower((string) (mime_content_type($fullPath) ?: ''));
+
+                    if ($detectedMime === 'image/jpg') {
+                        $detectedMime = 'image/jpeg';
+                    }
+
+                    if (in_array($detectedMime, $allowedMimes, true) && filesize($fullPath) <= 4_500_000) {
+                        $extraParts[] = [
+                            'inlineData' => [
+                                'mimeType' => $detectedMime,
+                                'data'     => base64_encode(file_get_contents($fullPath)),
+                            ],
+                        ];
+                        $logoAnalyzed = true;
+                    } elseif ($detectedMime === 'image/svg+xml' || str_ends_with(strtolower($savedLogoPath), '.svg')) {
+                        $svgContent = Storage::disk('public')->get($savedLogoPath);
+                        if ($svgContent) {
+                            $svgHint = "\nCÓDIGO SVG DEL LOGOTIPO (extrae sus colores y estilo visual):\n" . mb_substr($svgContent, 0, 6000);
+                            $logoAnalyzed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if ($contexto === '' && !$logoAnalyzed) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Selecciona un giro de negocio, descríbelo o sube un logotipo para analizarlo.'
+            ], 422);
+        }
+
+        $contextBlock = $contexto !== ''
+            ? "GIRO O DESCRIPCIÓN DEL NEGOCIO:\n\"{$contexto}\""
+            : "GIRO O DESCRIPCIÓN DEL NEGOCIO:\nNo especificado; basa la identidad visual completamente en el logotipo adjunto.";
+
+        $logoRules = $logoAnalyzed
+            ? "ANÁLISIS DE LOGOTIPO (PRIORIDAD ALTA):\n- Extrae la paleta principal directamente de los colores dominantes y de acento del logotipo adjunto (evita inventar colores ajenos a la marca).\n- Observa el estilo tipográfico y personalidad del logotipo (geométrico, editorial/serif, moderno, industrial, orgánico, elegante) y sugiere una pareja de Google Fonts que armonice con él."
+            : '';
+
         $prompt = <<<EOT
-Actúa como un director de arte y diseñador UI/UX experto en Branding.
-Genera una paleta de 4 colores armónicos en formato Hexadecimal (#RRGGBB) y elige la mejor tipografía para el siguiente giro o descripción de negocio:
-"{$contexto}"
+Actúa como un director de arte y diseñador UI/UX senior experto en Branding.
+Genera una paleta de 4 colores armónicos en formato Hexadecimal (#RRGGBB) y una propuesta tipográfica de Google Fonts.
+
+{$contextBlock}
+{$logoRules}
+{$svgHint}
 
 REGLAS ESTRICTAS:
-1. Respeta cualquier preferencia de color o atmósfera que el usuario haya mencionado en su descripción.
-2. El campo "brandDark" debe ser el color principal oscuro o de fuerte contraste (para fondos principales oscuros o textos titulares).
-3. El campo "brandLight" debe ser el color de acento vibrante (para botones, íconos y llamados a la acción).
-4. El campo "brandGray" debe ser un tono neutro/gris armónico para textos secundarios.
-5. El campo "brandBg" debe ser el color de fondo base del sitio.
-6. El campo "font" es la tipografía de cuerpo/contenido (altamente legible en párrafos) y "heading_font" es la tipografía para encabezados H1–H6 (puede ser una pareja armónica de Google Fonts como "Playfair Display" + "Inter", "Oswald" + "Plus Jakarta Sans", "Space Grotesk" + "DM Sans", o repetir el mismo nombre de "font" si conviene un estilo minimalista). Ambas deben existir en Google Fonts con sus nombres exactos.
+1. Respeta los colores del logotipo (si se adjuntó) y cualquier preferencia de atmósfera mencionada por el usuario.
+2. "brandDark": color principal oscuro o de fuerte contraste (para encabezados, botones principales y fondos oscuros).
+3. "brandLight": color de acento vibrante y armónico (para botones secundarios, íconos y resaltados).
+4. "brandGray": tono neutro/gris legible para textos secundarios y subtítulos.
+5. "brandBg": color de fondo base muy suave y limpio que haga resaltar la marca (o fondo oscuro solo si el usuario lo pidió explícitamente).
+6. "font": tipografía de Google Fonts altamente legible para párrafos/contenido (ej. "Inter", "Plus Jakarta Sans", "DM Sans", "Poppins", "Montserrat").
+7. "heading_font": tipografía de Google Fonts para encabezados H1–H6 que armonice con el logotipo y "font" (ej. "Playfair Display", "Space Grotesk", "Oswald", "Sora", "Bricolage Grotesque", o igual a "font" si conviene un estilo minimalista). Usa nombres exactos existentes en Google Fonts.
 EOT;
 
         $schema = [
@@ -225,36 +302,36 @@ EOT;
                 $prompt,
                 'settings_theme',
                 null,
-                $schema
+                $schema,
+                0.7,
+                $extraParts
             );
 
-            $brandDark = trim((string) ($aiData['brandDark'] ?? ''));
-            $bodyFont  = trim((string) ($aiData['font'] ?? ''));
-
-            if ($brandDark !== '' && $bodyFont !== '') {
-                $aiData['brandDark'] = $brandDark;
-                $aiData['font']      = $bodyFont;
-
-                $headingFont = trim((string) ($aiData['heading_font'] ?? ''));
-                $aiData['heading_font'] = ($headingFont !== '' && strcasecmp($headingFont, $bodyFont) !== 0)
-                    ? $headingFont
-                    : '';
+            if (!empty($aiData['brandDark']) && !empty($aiData['font'])) {
+                if (
+                    !empty($aiData['heading_font'])
+                    && strcasecmp(trim($aiData['heading_font']), trim($aiData['font'])) === 0
+                ) {
+                    $aiData['heading_font'] = '';
+                }
 
                 return response()->json([
-                    'status' => 'success',
-                    'data'   => $aiData,
+                    'status'        => 'success',
+                    'logo_analyzed' => $logoAnalyzed,
+                    'data'          => $aiData,
                 ]);
             }
 
             return response()->json([
                 'status'  => 'error',
-                'message' => 'La IA no devolvió un formato de colores válido.',
+                'message' => 'La IA no devolvió un formato de colores válido.'
             ], 500);
+
         } catch (\Exception $e) {
             return response()->json([
                 'status'  => 'error',
-                'message' => $e->getMessage(),
-            ], 422);
+                'message' => 'Error de IA: ' . $e->getMessage()
+            ], 500);
         }
     }
     

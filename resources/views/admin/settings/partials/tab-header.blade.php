@@ -1,9 +1,20 @@
+@php
+    $hasCatalogModule = $hasCatalogModule ?? (class_exists(\App\Services\ModuleManager::class)
+        ? \App\Services\ModuleManager::isEnabled('catalog')
+        : true);
+    $hasBlogModule = $hasBlogModule ?? (class_exists(\App\Services\ModuleManager::class)
+        ? \App\Services\ModuleManager::isEnabled('blog')
+        : true);
+@endphp
+
 <div class="space-y-6">
     <div class="border-b border-gray-200 pb-4">
         <h3 class="text-sm font-black uppercase tracking-widest text-indigo-950 flex items-center gap-2">
             <i class="fa-solid fa-window-maximize text-indigo-600"></i> Configuración del Encabezado (Header)
         </h3>
-        <p class="text-xs text-gray-500 mt-1">Personaliza la estructura, estilo visual, barra superior y botón de acción principal de tu encabezado.</p>
+        <p class="text-xs text-gray-500 mt-1">
+            Personaliza la estructura, estilo visual, barra superior y botón de acción principal de tu encabezado.
+        </p>
     </div>
 
     <!-- Variante de Encabezado (Tarjetas seleccionables) -->
@@ -98,8 +109,8 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200">
-            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
-                <div class="pr-2">
+            <div class="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200">
+                <div class="min-w-0">
                     <h5 class="text-xs font-bold uppercase text-gray-800">Nombre junto al logo</h5>
                     <p class="text-[11px] text-gray-500">Convierte sellos 1:1 en marca horizontal.</p>
                 </div>
@@ -110,8 +121,8 @@
                 </label>
             </div>
 
-            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
-                <div class="pr-2">
+            <div class="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200">
+                <div class="min-w-0">
                     <h5 class="text-xs font-bold uppercase text-gray-800">Sello sobresaliente</h5>
                     <p class="text-[11px] text-gray-500">El logo baja del borde sin agrandar la barra.</p>
                 </div>
@@ -123,7 +134,7 @@
             </div>
         </div>
 
-        <div x-show="header.show_brand_text" x-transition class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200">
+        <div x-show="header.show_brand_text" x-cloak x-transition class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200">
             <div>
                 <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Título Corto (Opcional)</label>
                 <input type="text" name="header_brand_title" x-model="header.brand_title"
@@ -141,12 +152,12 @@
     </div>
 
     <!-- Comportamiento Sticky -->
-    <div class="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-200">
-        <div>
+    <div class="flex items-center justify-between gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-200">
+        <div class="min-w-0">
             <h4 class="text-xs font-bold uppercase text-gray-800">Encabezado Fijo (Sticky / Fixed)</h4>
             <p class="text-[11px] text-gray-500">Mantiene el menú siempre visible mientras el usuario hace scroll.</p>
         </div>
-        <label class="inline-flex items-center cursor-pointer">
+        <label class="inline-flex items-center cursor-pointer shrink-0">
             <input type="hidden" name="header_sticky" value="0">
             <input type="checkbox" name="header_sticky" value="1" x-model="header.sticky" class="sr-only peer">
             <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
@@ -155,19 +166,19 @@
 
     <!-- Barra Superior de Anuncios (Top Bar) -->
     <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
-        <div class="flex items-center justify-between">
-            <div>
+        <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
                 <h4 class="text-xs font-bold uppercase text-gray-800">Barra Superior de Anuncios (Top Bar)</h4>
                 <p class="text-[11px] text-gray-500">Franja delgada encima del menú para promociones, horarios o teléfono.</p>
             </div>
-            <label class="inline-flex items-center cursor-pointer">
+            <label class="inline-flex items-center cursor-pointer shrink-0">
                 <input type="hidden" name="header_topbar_enabled" value="0">
                 <input type="checkbox" name="header_topbar_enabled" value="1" x-model="header.topbar_enabled" class="sr-only peer">
                 <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
         </div>
 
-        <div x-show="header.topbar_enabled" x-transition>
+        <div x-show="header.topbar_enabled" x-cloak x-transition>
             <input type="text" name="header_topbar_text" x-model="header.topbar_text"
                    placeholder="Ej. Envíos gratis en todo México · Atención Lunes a Sábado 9am - 7pm"
                    class="w-full px-3.5 py-2.5 bg-white rounded-xl border border-gray-200 text-xs">
@@ -176,19 +187,19 @@
 
     <!-- Botón de Acción Principal (CTA) -->
     <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-4">
-        <div class="flex items-center justify-between">
-            <div>
+        <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
                 <h4 class="text-xs font-bold uppercase text-gray-800">Botón CTA en Encabezado</h4>
                 <p class="text-[11px] text-gray-500">Botón destacado a la derecha del menú (por defecto abre WhatsApp).</p>
             </div>
-            <label class="inline-flex items-center cursor-pointer">
+            <label class="inline-flex items-center cursor-pointer shrink-0">
                 <input type="hidden" name="header_show_cta" value="0">
                 <input type="checkbox" name="header_show_cta" value="1" x-model="header.show_cta" class="sr-only peer">
                 <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
         </div>
 
-        <div x-show="header.show_cta" x-transition class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200">
+        <div x-show="header.show_cta" x-cloak x-transition class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200">
             <div>
                 <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Texto del Botón</label>
                 <input type="text" name="header_cta_text" x-model="header.cta_text"
@@ -214,46 +225,73 @@
         </div>
     </div>
 
-    <!-- Módulos Independientes de Tienda y Blog en Encabezado -->
-    <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-4">
-        <div>
-            <h4 class="text-xs font-bold uppercase text-gray-800 flex items-center gap-2">
-                <i class="fa-solid fa-layer-group text-indigo-600"></i> Módulos de Tienda y Blog en Encabezado
-            </h4>
-            <p class="text-[11px] text-gray-500 mt-0.5">Activa herramientas de catálogo o blog en el header sin importar el layout del sitio.</p>
-        </div>
-
-        <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
-            <div class="pr-2">
-                <h5 class="text-xs font-bold uppercase text-gray-800">Ícono de Carrito con Contador</h5>
-                <p class="text-[11px] text-gray-500">Muestra el botón del carrito en la barra superior para abrir el drawer de pedido.</p>
-            </div>
-            <label class="inline-flex items-center cursor-pointer shrink-0">
-                <input type="hidden" name="header_show_cart" value="0">
-                <input type="checkbox" name="header_show_cart" value="1" x-model="header.show_cart" class="sr-only peer">
-                <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-            </label>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <!-- Módulos Independientes en Encabezado (Adaptado a módulos instalados) -->
+    @if($hasCatalogModule || $hasBlogModule)
+        <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-4">
             <div>
-                <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Buscador Rápido</label>
-                <select name="header_search_mode" x-model="header.search_mode" class="w-full px-3 py-2 bg-white rounded-xl border border-gray-200 text-xs font-semibold">
-                    <option value="none">Oculto</option>
-                    <option value="products">Buscar en Catálogo (/catalogo)</option>
-                    <option value="blog">Buscar en Blog (/blog)</option>
-                </select>
+                <h4 class="text-xs font-bold uppercase text-gray-800 flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-indigo-600"></i>
+                    @if($hasCatalogModule && $hasBlogModule)
+                        Módulos de Tienda y Blog en Encabezado
+                    @elseif($hasCatalogModule)
+                        Herramientas de Catálogo en Encabezado
+                    @else
+                        Herramientas de Blog en Encabezado
+                    @endif
+                </h4>
+                <p class="text-[11px] text-gray-500 mt-0.5">
+                    Activa accesos rápidos de tus módulos activos en el encabezado sin importar el layout del sitio.
+                </p>
             </div>
 
-            <div>
-                <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Sub-barra de Categorías</label>
-                <select name="header_subbar_mode" x-model="header.subbar_mode" class="w-full px-3 py-2 bg-white rounded-xl border border-gray-200 text-xs font-semibold">
-                    <option value="none">Oculta</option>
-                    <option value="products">Categorías del Catálogo</option>
-                    <option value="blog">Categorías del Blog</option>
-                </select>
+            @if($hasCatalogModule)
+                <div class="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200">
+                    <div class="min-w-0">
+                        <h5 class="text-xs font-bold uppercase text-gray-800">Ícono de Carrito con Contador</h5>
+                        <p class="text-[11px] text-gray-500">Muestra el botón del carrito en la barra superior para abrir el resumen de pedido.</p>
+                    </div>
+                    <label class="inline-flex items-center cursor-pointer shrink-0">
+                        <input type="hidden" name="header_show_cart" value="0">
+                        <input type="checkbox" name="header_show_cart" value="1" x-model="header.show_cart" class="sr-only peer">
+                        <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                    </label>
+                </div>
+            @else
+                <input type="hidden" name="header_show_cart" value="{{ $settings['header_show_cart'] ?? '0' }}">
+            @endif
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Buscador Rápido</label>
+                    <select name="header_search_mode" x-model="header.search_mode" class="w-full px-3 py-2 bg-white rounded-xl border border-gray-200 text-xs font-semibold">
+                        <option value="none">Oculto</option>
+                        @if($hasCatalogModule)
+                            <option value="products">Buscar en Catálogo (/catalogo)</option>
+                        @endif
+                        @if($hasBlogModule)
+                            <option value="blog">Buscar en Blog (/blog)</option>
+                        @endif
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Sub-barra de Categorías</label>
+                    <select name="header_subbar_mode" x-model="header.subbar_mode" class="w-full px-3 py-2 bg-white rounded-xl border border-gray-200 text-xs font-semibold">
+                        <option value="none">Oculta</option>
+                        @if($hasCatalogModule)
+                            <option value="products">Categorías del Catálogo</option>
+                        @endif
+                        @if($hasBlogModule)
+                            <option value="blog">Categorías del Blog</option>
+                        @endif
+                    </select>
+                </div>
             </div>
         </div>
-    </div>
-    
+    @else
+        {{-- Preserva valores previos si tanto Catálogo como Blog están ocultos --}}
+        <input type="hidden" name="header_show_cart" value="{{ $settings['header_show_cart'] ?? '0' }}">
+        <input type="hidden" name="header_search_mode" value="{{ $settings['header_search_mode'] ?? 'none' }}">
+        <input type="hidden" name="header_subbar_mode" value="{{ $settings['header_subbar_mode'] ?? 'none' }}">
+    @endif
 </div>

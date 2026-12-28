@@ -1,9 +1,20 @@
+@php
+    $hasCatalogModule = $hasCatalogModule ?? (class_exists(\App\Services\ModuleManager::class)
+        ? \App\Services\ModuleManager::isEnabled('catalog')
+        : true);
+    $hasBlogModule = $hasBlogModule ?? (class_exists(\App\Services\ModuleManager::class)
+        ? \App\Services\ModuleManager::isEnabled('blog')
+        : true);
+@endphp
+
 <div class="space-y-6">
     <div class="border-b border-gray-200 pb-4">
         <h3 class="text-sm font-black uppercase tracking-widest text-indigo-950 flex items-center gap-2">
             <i class="fa-solid fa-shoe-prints text-indigo-600"></i> Configuración del Pie de Página (Footer)
         </h3>
-        <p class="text-xs text-gray-500 mt-1">Define el acomodo, paleta de fondo, texto descriptivo y bloques visibles en el cierre de tu sitio.</p>
+        <p class="text-xs text-gray-500 mt-1">
+            Define el acomodo, paleta de fondo, texto descriptivo y bloques visibles en el cierre de tu sitio.
+        </p>
     </div>
 
     <!-- Variante de Footer (Tarjetas) -->
@@ -99,8 +110,8 @@
             </div>
         </div>
 
-        <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
-            <div class="pr-2">
+        <div class="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200">
+            <div class="min-w-0">
                 <h5 class="text-xs font-bold uppercase text-gray-800">Mostrar nombre junto al logo</h5>
                 <p class="text-[11px] text-gray-500">Muestra título y subtítulo legibles a un lado del sello.</p>
             </div>
@@ -111,7 +122,7 @@
             </label>
         </div>
 
-        <div x-show="footer.show_brand_text" x-transition class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200">
+        <div x-show="footer.show_brand_text" x-cloak x-transition class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200">
             <div>
                 <label class="block text-[11px] font-bold uppercase text-gray-500 mb-1">Título Corto (Opcional)</label>
                 <input type="text" name="footer_brand_title" x-model="footer.brand_title"
@@ -130,24 +141,24 @@
 
     <!-- Switches de visibilidad -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-200">
-            <div>
+        <div class="flex items-center justify-between gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-200">
+            <div class="min-w-0">
                 <h4 class="text-xs font-bold uppercase text-gray-800">Mostrar Redes Sociales</h4>
                 <p class="text-[11px] text-gray-500">Lee tu pestaña de Contacto.</p>
             </div>
-            <label class="inline-flex items-center cursor-pointer">
+            <label class="inline-flex items-center cursor-pointer shrink-0">
                 <input type="hidden" name="footer_show_socials" value="0">
                 <input type="checkbox" name="footer_show_socials" value="1" x-model="footer.show_socials" class="sr-only peer">
                 <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
         </div>
 
-        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-200">
-            <div>
+        <div class="flex items-center justify-between gap-3 p-4 bg-gray-50 rounded-2xl border border-gray-200">
+            <div class="min-w-0">
                 <h4 class="text-xs font-bold uppercase text-gray-800">Mostrar Datos de Contacto</h4>
                 <p class="text-[11px] text-gray-500">WhatsApp y correo visible.</p>
             </div>
-            <label class="inline-flex items-center cursor-pointer">
+            <label class="inline-flex items-center cursor-pointer shrink-0">
                 <input type="hidden" name="footer_show_contact" value="0">
                 <input type="checkbox" name="footer_show_contact" value="1" x-model="footer.show_contact" class="sr-only peer">
                 <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
@@ -172,52 +183,69 @@
         </div>
     </div>
 
-    <!-- Módulos Independientes de Tienda y Blog en Pie de Página -->
-    <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
-        <div>
-            <h4 class="text-xs font-bold uppercase text-gray-800 flex items-center gap-2">
-                <i class="fa-solid fa-layer-group text-indigo-600"></i> Contenido Dinámico en Pie de Página
-            </h4>
-            <p class="text-[11px] text-gray-500 mt-0.5">Agrega enlaces automáticos al blog, categorías de productos o carrito en cualquier variante del footer.</p>
+    <!-- Contenido Dinámico en Pie de Página (Adaptado a módulos instalados) -->
+    @if($hasCatalogModule || $hasBlogModule)
+        <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
+            <div>
+                <h4 class="text-xs font-bold uppercase text-gray-800 flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-indigo-600"></i> Contenido Dinámico en Pie de Página
+                </h4>
+                <p class="text-[11px] text-gray-500 mt-0.5">
+                    Agrega bloques automáticos de tus módulos activos en cualquier variante del pie de página.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5">
+                @if($hasBlogModule)
+                    <div class="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200">
+                        <div class="min-w-0">
+                            <h5 class="text-xs font-bold uppercase text-gray-800">Últimas Entradas del Blog</h5>
+                            <p class="text-[11px] text-gray-500">Muestra los 3 artículos publicados más recientes.</p>
+                        </div>
+                        <label class="inline-flex items-center cursor-pointer shrink-0">
+                            <input type="hidden" name="footer_show_recent_posts" value="0">
+                            <input type="checkbox" name="footer_show_recent_posts" value="1" x-model="footer.show_recent_posts" class="sr-only peer">
+                            <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+                @else
+                    <input type="hidden" name="footer_show_recent_posts" value="{{ $settings['footer_show_recent_posts'] ?? '0' }}">
+                @endif
+
+                @if($hasCatalogModule)
+                    <div class="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200">
+                        <div class="min-w-0">
+                            <h5 class="text-xs font-bold uppercase text-gray-800">Categorías del Catálogo</h5>
+                            <p class="text-[11px] text-gray-500">Enlaza a tus categorías activas de productos y a «Ver todo el catálogo».</p>
+                        </div>
+                        <label class="inline-flex items-center cursor-pointer shrink-0">
+                            <input type="hidden" name="footer_show_product_categories" value="0">
+                            <input type="checkbox" name="footer_show_product_categories" value="1" x-model="footer.show_product_categories" class="sr-only peer">
+                            <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-200">
+                        <div class="min-w-0">
+                            <h5 class="text-xs font-bold uppercase text-gray-800">Botón de Acceso al Carrito</h5>
+                            <p class="text-[11px] text-gray-500">Permite abrir el resumen del pedido/cotización directo desde el pie de página.</p>
+                        </div>
+                        <label class="inline-flex items-center cursor-pointer shrink-0">
+                            <input type="hidden" name="footer_show_cart_link" value="0">
+                            <input type="checkbox" name="footer_show_cart_link" value="1" x-model="footer.show_cart_link" class="sr-only peer">
+                            <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+                @else
+                    <input type="hidden" name="footer_show_product_categories" value="{{ $settings['footer_show_product_categories'] ?? '0' }}">
+                    <input type="hidden" name="footer_show_cart_link" value="{{ $settings['footer_show_cart_link'] ?? '0' }}">
+                @endif
+            </div>
         </div>
-
-        <div class="grid grid-cols-1 gap-2.5">
-            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
-                <div class="pr-2">
-                    <h5 class="text-xs font-bold uppercase text-gray-800">Últimas Entradas del Blog</h5>
-                    <p class="text-[11px] text-gray-500">Muestra los 3 artículos publicados más recientes.</p>
-                </div>
-                <label class="inline-flex items-center cursor-pointer shrink-0">
-                    <input type="hidden" name="footer_show_recent_posts" value="0">
-                    <input type="checkbox" name="footer_show_recent_posts" value="1" x-model="footer.show_recent_posts" class="sr-only peer">
-                    <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                </label>
-            </div>
-
-            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
-                <div class="pr-2">
-                    <h5 class="text-xs font-bold uppercase text-gray-800">Categorías del Catálogo</h5>
-                    <p class="text-[11px] text-gray-500">Enlaza a tus categorías activas de productos y a «Ver todo el catálogo».</p>
-                </div>
-                <label class="inline-flex items-center cursor-pointer shrink-0">
-                    <input type="hidden" name="footer_show_product_categories" value="0">
-                    <input type="checkbox" name="footer_show_product_categories" value="1" x-model="footer.show_product_categories" class="sr-only peer">
-                    <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                </label>
-            </div>
-
-            <div class="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200">
-                <div class="pr-2">
-                    <h5 class="text-xs font-bold uppercase text-gray-800">Botón de Acceso al Carrito</h5>
-                    <p class="text-[11px] text-gray-500">Permite abrir el resumen del pedido/cotización directo desde el pie de página.</p>
-                </div>
-                <label class="inline-flex items-center cursor-pointer shrink-0">
-                    <input type="hidden" name="footer_show_cart_link" value="0">
-                    <input type="checkbox" name="footer_show_cart_link" value="1" x-model="footer.show_cart_link" class="sr-only peer">
-                    <div class="relative w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                </label>
-            </div>
-        </div>
-    </div>
-    
+    @else
+        {{-- Preserva valores previos si tanto Catálogo como Blog están ocultos --}}
+        <input type="hidden" name="footer_show_recent_posts" value="{{ $settings['footer_show_recent_posts'] ?? '0' }}">
+        <input type="hidden" name="footer_show_product_categories" value="{{ $settings['footer_show_product_categories'] ?? '0' }}">
+        <input type="hidden" name="footer_show_cart_link" value="{{ $settings['footer_show_cart_link'] ?? '0' }}">
+    @endif
 </div>

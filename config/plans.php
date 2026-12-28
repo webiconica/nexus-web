@@ -17,8 +17,8 @@ return [
         'allow_ai_topups'      => true, // Puede comprar Bolsas IA aparte
         'max_pages'            => 5,
         'features'             => [
-            'blog'    => false,
-            'catalog' => false,
+            'blog'    => true,
+            'catalog' => true,
             'chatbot' => true, // Solo si compra Bolsa IA o usa BYOK
         ],
     ],
