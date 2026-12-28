@@ -458,11 +458,24 @@
                         <span class="text-xs font-bold uppercase text-slate-600 block">Imagen y Galería</span>
                         <span class="text-[11px] text-slate-400" x-text="gallery.length + ' foto(s) · la primera es la portada'"></span>
                     </div>
-                    <button type="button" @click.stop="openMediaPicker({ type: 'gallery' })"
-                            class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-brandLight transition whitespace-nowrap">
-                        <i class="fa-solid fa-images mr-1"></i> Biblioteca
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <label :class="mediaUploading ? 'opacity-60 pointer-events-none' : 'cursor-pointer'"
+                               class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition whitespace-nowrap inline-flex items-center gap-1">
+                            <i class="fa-solid" :class="mediaUploading ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
+                            <span x-text="mediaUploading ? 'Subiendo...' : 'Subir'"></span>
+                            <input type="file" multiple accept="image/*" class="hidden"
+                                   @change="uploadMediaFiles($event, true)">
+                        </label>
+                        <button type="button" @click.stop="openMediaPicker({ type: 'gallery' })"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-brandLight transition whitespace-nowrap">
+                            <i class="fa-solid fa-images mr-1"></i> Biblioteca
+                        </button>
+                    </div>
                 </div>
+
+                <div x-show="!mediaModalOpen && mediaError" style="display: none;"
+                     class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold"
+                     x-text="mediaError"></div>
 
                 {{-- Vista previa destacada de Portada --}}
                 <div class="aspect-video rounded-xl border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center relative">
@@ -472,7 +485,7 @@
                     <template x-if="!coverImage">
                         <div class="text-center text-slate-400 text-xs px-4">
                             <i class="fa-regular fa-image text-2xl mb-1 block"></i>
-                            Selecciona fotos de tu Biblioteca o pega una URL abajo
+                            Sube imágenes, elige de tu Biblioteca o pega una URL abajo
                         </div>
                     </template>
                     <span x-show="coverImage" style="display: none;"
@@ -552,16 +565,30 @@
                     <h3 class="font-bold text-sm text-slate-800"
                         x-text="mediaTarget.type === 'gallery' ? 'Seleccionar imágenes para la Galería' : 'Elegir foto para esta variante'"></h3>
                     <p class="text-[11px] text-slate-400"
-                       x-text="mediaTarget.type === 'gallery' ? 'Haz clic para marcar o desmarcar varias imágenes.' : 'Haz clic en una imagen para asignarla al instante.'"></p>
+                       x-text="mediaTarget.type === 'gallery' ? 'Haz clic para marcar o desmarcar varias imágenes, o sube nuevas aquí mismo.' : 'Haz clic en una imagen o sube una nueva para asignarla al instante.'"></p>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <input type="text" x-model="mediaSearch" placeholder="Buscar archivo..."
-                           class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs w-44">
+                           class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs w-40 sm:w-44">
+
+                    <label @click.stop
+                           :class="mediaUploading ? 'opacity-60 pointer-events-none' : 'cursor-pointer'"
+                           class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap">
+                        <i class="fa-solid" :class="mediaUploading ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'"></i>
+                        <span x-text="mediaUploading ? 'Subiendo...' : 'Subir imagen'"></span>
+                        <input type="file"
+                               :multiple="mediaTarget.type === 'gallery'"
+                               accept="image/*"
+                               class="hidden"
+                               @change="uploadMediaFiles($event, false)">
+                    </label>
+
                     <button type="button" @click="loadMediaLibrary(true)" title="Recargar biblioteca"
                             class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
                         <i class="fa-solid fa-rotate" :class="mediaLoading ? 'fa-spin' : ''"></i>
                     </button>
+
                     <button type="button" @click="mediaModalOpen = false"
                             class="px-4 py-1.5 rounded-xl bg-brandDark text-white text-xs font-bold">
                         Listo <span x-show="mediaTarget.type === 'gallery'">(<span x-text="gallery.length"></span>)</span>
@@ -579,7 +606,7 @@
 
                 <div x-show="!mediaLoading && !mediaError && filteredMedia.length === 0" style="display: none;"
                      class="py-12 text-center text-slate-400 text-sm">
-                    No se encontraron imágenes en tu Biblioteca de Medios.
+                    No se encontraron imágenes en tu Biblioteca de Medios. Usa el botón <strong>Subir imagen</strong> arriba para agregar tus primeras fotos.
                 </div>
 
                 <div x-show="!mediaLoading && filteredMedia.length > 0" style="display: none;"
@@ -698,6 +725,7 @@ function productFormManager(init) {
 
         mediaModalOpen: false,
         mediaLoading: false,
+        mediaUploading: false,
         mediaError: '',
         mediaSearch: '',
         mediaLibrary: [],
@@ -858,7 +886,6 @@ function productFormManager(init) {
             const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
             const existing = new Set((group.values || []).map(v => String(v.label || '').trim().toLowerCase()));
 
-            // Si la primera fila estaba vacía, quitarla antes de agregar
             if (group.values.length === 1 && !String(group.values[0].label || '').trim()) {
                 group.values = [];
             }
@@ -969,6 +996,84 @@ function productFormManager(init) {
                 this.mediaError = e?.message || 'Error al conectar con la Biblioteca de Medios.';
             } finally {
                 this.mediaLoading = false;
+            }
+        },
+
+        async uploadMediaFiles(event, directToGallery = false) {
+            const files = event.target.files;
+            if (!files || !files.length || this.mediaUploading) return;
+
+            this.mediaUploading = true;
+            this.mediaError = '';
+
+            if (this.mediaLibrary.length === 0) {
+                await this.loadMediaLibrary(false);
+            }
+            const previousUrls = new Set(this.mediaLibrary.map(item => item.url));
+
+            const formData = new FormData();
+            for (let i = 0; i < files.length; i++) {
+                formData.append('files[]', files[i]);
+            }
+
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                const res = await fetch("{{ route('admin.media.store') }}", {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    body: formData,
+                });
+
+                let uploadPayload = null;
+                try {
+                    uploadPayload = await res.json();
+                } catch (_) {}
+
+                if (!res.ok) {
+                    const msg = uploadPayload?.message
+                        || (uploadPayload?.errors ? Object.values(uploadPayload.errors).flat().join(' ') : '')
+                        || `No se pudo subir la imagen (HTTP ${res.status}).`;
+                    throw new Error(msg);
+                }
+
+                await this.loadMediaLibrary(true);
+
+                let newUrls = [];
+                if (Array.isArray(uploadPayload?.files)) {
+                    newUrls = uploadPayload.files.map(f => String(f.url || f).trim()).filter(Boolean);
+                } else if (uploadPayload?.url) {
+                    newUrls = [String(uploadPayload.url).trim()];
+                }
+
+                if (newUrls.length === 0) {
+                    newUrls = this.mediaLibrary
+                        .map(item => item.url)
+                        .filter(url => !previousUrls.has(url));
+                }
+
+                if (newUrls.length > 0) {
+                    if (directToGallery || this.mediaTarget.type === 'gallery') {
+                        for (const url of newUrls) {
+                            if (!this.gallery.includes(url)) {
+                                this.gallery.push(url);
+                            }
+                            if (!this.coverImage) {
+                                this.coverImage = url;
+                            }
+                        }
+                    } else {
+                        this.handleMediaSelection(newUrls[0]);
+                    }
+                }
+            } catch (e) {
+                this.mediaError = e?.message || 'Ocurrió un error al subir la imagen.';
+            } finally {
+                this.mediaUploading = false;
+                event.target.value = '';
             }
         },
 
